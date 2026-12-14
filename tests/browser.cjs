@@ -62,7 +62,9 @@ async function exercise(browser, url, width, height, phone) {
     assert.equal(await p.locator('article table .ref').count(),1);
     await p.locator('.ref').first().click();
     await p.locator('#verses p').first().waitFor();
-    assert.equal(await p.locator('#verses p').count(),3);
+    assert.equal(await p.locator('#verses p').count(),1);
+    assert.equal(await p.locator('#verses .num').count(),3);
+    assert.equal(await key('passage').evaluate(el=> getComputedStyle(el).backgroundColor.startsWith('rgba(')),true);
     assert.match(await key('verses').innerText(),/神爱世人/);
     await shot('range');
     await key('close').click();
@@ -74,9 +76,17 @@ async function exercise(browser, url, width, height, phone) {
     assert.match(await key('verses').innerText(),/有古卷加/);
     await key('close').click();
     await p.locator('.ref').last().click();
-    assert.equal(await p.locator('#verses p').count(),3);
-    assert.equal(await p.locator('#verses h3').count(),2);
+    assert.equal(await p.locator('#verses p').count(),1);
+    assert.deepEqual(await p.locator('#verses .num').allTextContents(),['3:36','4:1','4:2']);
+    await p.evaluate(() => Object.defineProperty(navigator,'clipboard',{
+      configurable:true, value:{writeText:async text => { window.copied = text; }}
+    }));
+    await key('copy').click();
+    assert.match(await p.evaluate(()=>window.copied),/^.+\n\( 约翰福音 3:36 和合本 \)\n\n.+\n\( 约翰福音 4:1-2 和合本 \)$/);
+    assert.equal(await key('copy-label').innerText(), '已复制');
     await key('close').click();
+    await key('paper').evaluate(el => el.scrollTop = 0);
+    await p.locator('#output-panel .bar').waitFor({state:'visible'});
     await key('larger').click();
     assert.equal(await key('article').evaluate(el => getComputedStyle(el).fontSize),'20px');
     await key('theme').click();
@@ -89,6 +99,9 @@ async function exercise(browser, url, width, height, phone) {
     assert.equal(await key('input').inputValue(),'');
     await key('sample').click();
     await shot('night');
+    await key('theme').click();
+    await key('reset').click();
+    await checkReading(p,phone,shot);
     // Emulate both permission outcomes. Never read or change the system clipboard.
     await p.evaluate(() => Object.defineProperty(navigator,'clipboard',{
       configurable:true, value:{readText:async () => '## 粘贴按钮\n\n约 3:16'}
@@ -110,13 +123,88 @@ async function exercise(browser, url, width, height, phone) {
     await p.reload({waitUntil:'networkidle'});
     assert(!((await key('input').inputValue()).includes('不会留存')));
     assert.deepEqual(errors,[]);
-    console.log(width, 'OK: paste, preview, verses, ranges, notes, clear, reload, requests');
+    console.log(width, 'OK: toolbar, continuous verses, ten-verse preview, clipboard, paste, reload, requests');
   } catch(err) {
     console.error({errors, requests});
     await shot('failure');
     throw err;
   } finally {
     await ctx.close();
+  }
+}
+
+async function checkReading(p,phone,shot) {
+  const paper = p.locator('#paper');
+  const bar = p.locator('#output-panel .bar');
+  const hidden = async () => {
+    await bar.waitFor({state:'hidden'});
+    assert.equal(await p.locator('.mast').isVisible(),false);
+    if (phone) assert.equal(await p.locator('nav').isVisible(),false);
+  };
+  const visible = async () => {
+    await bar.waitFor({state:'visible'});
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('.mast')).opacity==='1');
+  };
+  const paste = text => p.evaluate(text => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    document.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+  }, text);
+  await paste('# 长引用与跟读\n\n创世纪 1:1 到 30:1\n\n' +
+    '## 牧者的引领\n\n阅读 **诗篇 23:2–3**，留意大卫用了哪些动词来描写牧者。祂使羊躺卧，领羊到水边，也使疲乏的心重新得力。\n\n'.repeat(30));
+  await p.locator('.ref').first().click();
+  await p.locator('#verses p').waitFor();
+  assert.equal(await p.locator('#verses .num').count(),10);
+  assert.equal(await p.locator('#verses .num').last().innerText(),'10');
+  assert.match(await p.locator('#passage-status').innerText(),/前 10 节/);
+  await shot('ten');
+  await p.locator('#verses').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await p.locator('#copy').click();
+  assert.match(await p.evaluate(()=>window.copied),/^起初.+\n\( 创世记 1:1-10 和合本 \)$/);
+  assert.equal(await p.locator('#copy-label').innerText(),'已复制');
+  assert.match(await p.locator('#passage-status').innerText(),/前 10 节/);
+  await p.evaluate(() => {navigator.clipboard.writeText = async () => { throw Error('denied'); };});
+  await p.locator('#copy').click();
+  assert.match(await p.locator('#passage-status textarea').inputValue(),/\( 创世记 1:1-10 和合本 \)$/);
+  await p.locator('#close').click();
+  await visible();
+  const initial = await paper.evaluate(el=>({height:el.clientHeight,max:el.scrollHeight-el.clientHeight}));
+  if (phone) {
+    const client = await p.context().newCDPSession(p);
+    const touch = (type,y) => client.send('Input.dispatchTouchEvent',{
+      type, touchPoints:y ? [{x:170,y}] : []
+    });
+    await touch('touchStart',590);
+    for (let y = 550; y >= 190; y -= 40) {
+      await touch('touchMove',y);
+      await p.waitForTimeout(25);
+    }
+    await p.waitForTimeout(160);
+    await touch('touchEnd');
+    await client.detach();
+  } else {
+    await paper.hover();
+    await p.mouse.wheel(0,420);
+  }
+  await hidden();
+  await shot('hidden');
+  const after = await paper.evaluate(el=>({height:el.clientHeight,max:el.scrollHeight-el.clientHeight}));
+  assert(after.height > initial.height + 90);
+  assert(Math.abs(after.max-initial.max)<=2);
+  await paper.evaluate(el=>el.scrollTop=620);
+  await paper.evaluate(el=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  await paper.evaluate(el=>el.scrollTop=420);
+  await visible();
+  const y = await p.locator('article').evaluate(el=>el.getBoundingClientRect().top);
+  await hidden();
+  assert(Math.abs(await p.locator('article').evaluate(el=>el.getBoundingClientRect().top)-y)<2);
+  await paper.evaluate(el=>el.scrollTop=0);
+  await visible();
+  if (phone) {
+    await p.locator('#show-source').tap();
+    await p.locator('#input').evaluate(el=>el.scrollTop=500);
+    await p.locator('#show-read').tap();
+    await visible();
   }
 }
 

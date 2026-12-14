@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {findReferences, verseRows, names} from '../references.mjs';
+import {findReferences, verseRows, names, previewPassage, clipboardQuote} from '../references.mjs';
 import lengths from '../assets/lengths.mjs';
 
 const bible = JSON.parse(readFileSync(new URL('../assets/cuv.json', import.meta.url)));
@@ -12,6 +12,36 @@ function ref(raw) {
   return matches[0];
 }
 function rows(raw) { return Array.from(verseRows(bible,ref(raw))); }
+function preview(raw) { return previewPassage(bible,ref(raw)); }
+function copy(raw) { return clipboardQuote(ref(raw).book,preview(raw).rows); }
+
+test('长引用按节号限制，十节恰好全显，超长只访问开头，合节不截断', () => {
+  const long = ref('创世纪 1:1 到 30:1');
+  const shortSource = [[bible[0][0]]];
+  const display = previewPassage(shortSource,long);
+  assert.equal(display.truncated,true);
+  assert.equal(display.count,10);
+  assert.deepEqual(display.rows.map(r=>r.text),bible[0][0].slice(0,10));
+  assert.equal(preview('创1:1–10').truncated,false);
+  assert.equal(preview('创1:1–11').truncated,true);
+  assert.equal(preview('诗篇119篇').count,10);
+  assert.deepEqual(preview('创1:30-2:12').rows.at(-1).number, '8');
+  assert.equal(preview('创24:20-32').count,9);
+  assert.equal(preview('创24:20-32').rows.at(-1).number,'28');
+  assert.equal(preview('创24:21-31').rows.at(-1).number,'29–30');
+  assert.equal(preview('创1:1-5，3-9，10').truncated,false);
+});
+
+test('复制采用纸质圣经的出处排版，只引用预览覆盖的节号', () => {
+  const gen = bible[0][0];
+  assert.equal(copy('创1:1'),gen[0]+'\n( 创世记 1:1 和合本 )');
+  assert.equal(copy('创1:1-30:1'),gen.slice(0,10).join('')+'\n( 创世记 1:1-10 和合本 )');
+  assert.equal(copy('创1:1、3-4'),gen[0]+'...'+gen[2]+gen[3]+'\n( 创世记 1:1,3-4 和合本 )');
+  assert.equal(copy('创1:30-2:1'),gen[29]+gen[30]+'\n( 创世记 1:30-31 和合本 )\n\n'+
+    bible[0][1][0]+'\n( 创世记 2:1 和合本 )');
+  assert.equal(copy('创24:30'),bible[0][23][28]+'\n( 创世记 24:29-30 和合本 )');
+  assert.match(copy('徒8:37'),/^（有古卷加：.+）\n\( 使徒行传 8:37 和合本 \)$/);
+});
 
 test('66 卷、1189 章逐一核对，每个节号能指回正确的原始经文单元', () => {
   assert.equal(names.length,66);

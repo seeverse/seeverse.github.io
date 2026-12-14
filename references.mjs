@@ -229,9 +229,44 @@ export function* verseRows(bible, {book,parts}) {
         if (seen.has(key)) continue;
         seen.add(key);
         const entry = chapter[from - 1];
-        yield {ch, number:from === to ? String(from) : `${from}–${to}`,
+        yield {ch, from, to, number:from === to ? String(from) : `${from}–${to}`,
                text:entry.note ?? entry, note:!!entry.note};
       }
     }
   }
+}
+
+// Stop at the first omitted row; never expand the rest of a long range.
+// A printed bridge is indivisible and consumes every number it covers.
+export function previewPassage(bible, ref) {
+  const rows = [];
+  let count = 0;
+  for (const row of verseRows(bible, ref)) {
+    const span = row.to - row.from + 1;
+    if (count + span > 10) return {rows, count, truncated:true};
+    rows.push(row);
+    count += span;
+  }
+  return {rows, count, truncated:false};
+}
+
+// Same clipboard layout as the V25 scripture window: no inline numbers,
+// separate chapter citations, three dots only between disjoint runs.
+export function clipboardQuote(book, rows) {
+  const chapters = new Map();
+  for (const row of [...rows].sort((a,b) => a.ch - b.ch || a.from - b.from)) {
+    if (!chapters.has(row.ch)) chapters.set(row.ch, []);
+    const runs = chapters.get(row.ch);
+    const text = row.note ? '（有古卷加：' + row.text + '）' : row.text;
+    const last = runs.at(-1);
+    if (last && last.to + 1 === row.from) {
+      last.to = row.to;
+      last.text += text;
+    } else runs.push({from:row.from, to:row.to, text});
+  }
+  return [...chapters].map(([ch,runs]) => {
+    const address = runs.map(r => r.from === r.to ? r.from : r.from + '-' + r.to).join(',');
+    const text = runs.map(r => r.text).join('...');
+    return text + '\n( ' + names[book] + ' ' + ch + ':' + address + ' 和合本 )';
+  }).join('\n\n');
 }

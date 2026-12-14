@@ -1,5 +1,5 @@
 import markdownit from './assets/markdown-it.min.mjs';
-import { findReferences, verseRows, names } from './references.mjs';
+import { findReferences, previewPassage, clipboardQuote } from './references.mjs';
 import lengths from './assets/lengths.mjs';
 
 const $ = id => document.getElementById(id);
@@ -92,6 +92,46 @@ function render() {
   $('hint').textContent = count ? '点击绿色出处，查看和合本经文' : '支持约 3:16、诗篇 23:1–6 等写法';
 }
 
+// Only movements in the article count. The source, passage and programmatic
+// reflow after a font/layout change must not act like a reading gesture.
+let lastTop = 0;
+let hideTimer;
+function readingTop() {
+  return Math.max(0, Math.min(paper.scrollTop, paper.scrollHeight - paper.clientHeight));
+}
+function showTools(temporary = false) {
+  clearTimeout(hideTimer);
+  document.body.classList.remove('reading-down');
+  lastTop = readingTop();
+  if (temporary && lastTop > 2) {
+    hideTimer = setTimeout(() => {
+      if (!dialog.open && readingTop() > 2 &&
+          !document.activeElement.matches(':is(.mast,nav,.bar) button:focus-visible')) hideTools();
+    }, 2500);
+  }
+}
+function hideTools() {
+  clearTimeout(hideTimer);
+  document.body.classList.add('reading-down');
+}
+paper.addEventListener('scroll', () => {
+  if (dialog.open || (mobile.matches && document.body.dataset.pane !== 'read')) return;
+  const top = readingTop();
+  if (top <= 2) return showTools();
+  const delta = top - lastTop;
+  // Accumulate small trackpad movements but ignore momentum jitter.
+  if (Math.abs(delta) < 10) return;
+  lastTop = top;
+  if (delta > 0) hideTools();
+  else showTools(true);
+}, {passive:true});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Tab' && !dialog.open) showTools();
+});
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest('#input-panel')) showTools();
+  else if (e.target.closest('.mast,nav,#output-panel .bar')) showTools(true);
+});
 function switchPane(which) {
   document.body.dataset.pane = which;
   for (const item of ['read','source'])
@@ -100,6 +140,7 @@ function switchPane(which) {
     input.blur();
     if (timer) render();
   } else input.focus();
+  showTools(which === 'read');
 }
 function setDocument(text, isSample = false) {
   document.body.toggleAttribute('data-sample', isSample);
@@ -108,6 +149,7 @@ function setDocument(text, isSample = false) {
   input.scrollTop = 0;
   render();
   paper.scrollTop = 0;
+  showTools();
   if (mobile.matches) switchPane(text ? 'read' : 'source');
 }
 
@@ -144,6 +186,7 @@ document.addEventListener('paste', event => {
   setDocument(text);
 });
 input.addEventListener('input', () => {
+  showTools();
   document.body.removeAttribute('data-sample');
   clearTimeout(timer);
   timer = setTimeout(render, 90);
@@ -168,6 +211,7 @@ function withPosition(change) {
   const fraction = max > 0 ? paper.scrollTop / max : 0;
   change();
   paper.scrollTop = fraction * (paper.scrollHeight - paper.clientHeight);
+  showTools(true);
 }
 function focusMode(on) {
   withPosition(() => {
@@ -213,6 +257,40 @@ async function loadBible() {
 }
 let bible = loadBible();
 let activeRef;
+let quote = '', limitHint = '', feedbackTimer;
+function clearFeedback() {
+  clearTimeout(feedbackTimer);
+  $('copy').classList.remove('copied');
+  $('copy-label').textContent = '复制';
+}
+function resetCopy() {
+  clearFeedback();
+  quote = limitHint = '';
+  $('copy').disabled = true;
+  $('passage-status').replaceChildren();
+}
+$('copy').onclick = async () => {
+  const current = activeRef;
+  if (!current || !quote) return;
+  clearFeedback();
+  try {
+    await navigator.clipboard.writeText(quote);
+    if (current !== activeRef || !dialog.open) return;
+    $('passage-status').textContent = limitHint;
+    $('copy').classList.add('copied');
+    $('copy-label').textContent = '已复制';
+    feedbackTimer = setTimeout(clearFeedback, 1600);
+  } catch {
+    if (current !== activeRef || !dialog.open) return;
+    const field = document.createElement('textarea');
+    field.readOnly = true;
+    field.value = quote;
+    field.setAttribute('aria-label', '手动复制经文和出处');
+    $('passage-status').replaceChildren('浏览器未允许复制，请手动复制下方文字。', field);
+    field.focus();
+    field.select();
+  }
+};
 function element(tag, text, className) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -220,6 +298,8 @@ function element(tag, text, className) {
   return node;
 }
 async function openPassage(ref) {
+  clearTimeout(hideTimer);
+  resetCopy();
   activeRef = ref;
   $('reference').textContent = ref.title;
   $('verses').textContent = '正在加载和合本…';
@@ -232,22 +312,23 @@ async function openPassage(ref) {
     $('retry').hidden = false;
     return;
   }
-  const content = document.createDocumentFragment();
-  let chapter = 0;
-  const multi = ref.parts.some(r => r.b.ch !== ref.parts[0].a.ch);
-  for (const row of verseRows(data, ref)) {
-    if (multi && chapter !== row.ch) {
-      chapter = row.ch;
-      content.append(element('h3', names[ref.book] + ' ' + chapter + (ref.book === 18 ? ' 篇' : ' 章')));
-    }
-    const p = document.createElement('p');
-    const body = element('span', row.text);
-    if (row.note) body.prepend(element('small', '和合本脚注 · 有古卷加'));
-    p.append(element('span', row.number, 'num'), body);
-    content.append(p);
+  const {rows, count, truncated} = previewPassage(data, ref);
+  const content = document.createElement('p');
+  const multi = rows.some(r => r.ch !== rows[0].ch);
+  for (const row of rows) {
+    const label = multi ? row.ch + ':' + row.number : row.number;
+    content.append(element('span', label, 'num'), '\u2060');
+    if (row.note) content.append(element('small', '〔和合本脚注 · 有古卷加〕'));
+    content.append(row.text);
   }
   $('verses').replaceChildren(content);
   $('verses').scrollTop = 0;
+  quote = clipboardQuote(ref.book, rows);
+  $('copy').disabled = !quote;
+  if (truncated) {
+    limitHint = '仅展示并复制前 ' + count + ' 节' + (count < 10 ? '（下一组合节未拆分）' : '');
+    $('passage-status').textContent = limitHint;
+  }
 }
 article.addEventListener('click', e => {
   const ref = attached.get(e.target);
@@ -262,7 +343,10 @@ dialog.addEventListener('click', e => {
     dialog.close();
 });
 dialog.addEventListener('close', () => {
+  if (dialog.open) return;
+  if (!document.body.classList.contains('reading-down')) showTools(true);
   activeRef = undefined;
+  resetCopy();
   $('verses').replaceChildren();
   $('reference').textContent = '';
 });

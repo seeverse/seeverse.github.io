@@ -2,6 +2,7 @@
   color-scheme: light;
   --bg: #f3f4ef;
   --surface: #fffffd;
+  --float-surface: rgba(255,255,253,.72);
   --source: #fcfcf9;
   --ink: #24332e;
   --soft: #53615b;
@@ -18,6 +19,9 @@
   --serif: "Noto Serif SC", "Songti SC", "Source Han Serif SC", "STSong", "SimSun", serif;
   --mono: "Cascadia Mono", Consolas, "SFMono-Regular", "PingFang SC", "Microsoft YaHei", monospace;
   --size: 18px;
+  --mast-height: clamp(76px, 10.2vh, 98px);
+  --bar-height: 64px;
+  --foot-height: 46px;
   --gutter: clamp(20px, 3.8vw, 68px);
   --pad: clamp(28px, 3vw, 48px);
 }
@@ -25,6 +29,7 @@
   color-scheme: dark;
   --bg: #141c19;
   --surface: #1e2924;
+  --float-surface: rgba(30,41,36,.78);
   --source: #1c2622;
   --ink: #e9eee6;
   --soft: #c1cec5;
@@ -89,7 +94,7 @@ svg {
   align-items: center;
 }
 .mast {
-  min-height: clamp(76px, 10.2vh, 98px);
+  min-height: var(--mast-height);
   justify-content: space-between;
 }
 .brand { gap: 11px; }
@@ -127,7 +132,7 @@ main {
 }
 .bar, .foot { flex: none; justify-content: space-between; }
 .bar {
-  min-height: 64px;
+  min-height: var(--bar-height);
   padding: 0 22px;
   border-bottom: 1px solid var(--line);
   gap: 12px;
@@ -135,7 +140,7 @@ main {
 .bar label, .bar h2 { font-size: 16px; font-weight: 600; margin: 0; gap: 10px; white-space: nowrap; }
 .bar label svg, .bar h2 svg { color: var(--green); width: 20px; height: 20px; }
 .bar .controls { margin-left: auto; color: var(--soft); }
-.sample-tag, .passage-head span {
+.sample-tag, .passage-head > span {
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 5px;
@@ -163,7 +168,7 @@ body:not([data-sample]) .sample-tag { display:none; }
 #input-panel:focus-within { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
 #paper:focus-visible, #verses:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }
 .foot {
-  min-height: 46px;
+  min-height: var(--foot-height);
   gap: 8px;
   font-size: 13px;
   color: var(--muted);
@@ -179,7 +184,7 @@ body:not([data-sample]) .sample-tag { display:none; }
 .fonts span { font-size: 14px; }
 .fonts #reset { color: var(--muted); font: 14px var(--sans); font-variant-numeric: tabular-nums; }
 #paper, #input, #verses { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-#paper { flex: 1; min-height: 0; scroll-padding-block: 1em; }
+#paper { flex: 1; min-height: 0; scroll-padding-block: 1em; overflow-anchor: none; }
 #empty { text-align: center; margin: 0 auto; padding: 0 22px; min-height: 100%; display: grid; justify-items: center; align-content: center; }
 #empty h3 { font: 700 22px var(--serif); margin: 1em 0 0; }
 #empty p { font-size: 14px; color: var(--muted); margin: 10px 0 22px; }
@@ -260,30 +265,61 @@ article .ref {
 body.focus main { display: flex; justify-content: center; }
 .focus #input-panel { display: none; }
 .focus #output-panel { width: min(100%, 920px); }
-.focus .mast { width: min(100%, 920px); margin: auto; }
+.focus .mast { width: min(100%, 920px); margin-inline: auto; }
+/* Grow the reading viewport without moving the text or changing its scroll
+   range. Padding inside the scroller replaces the space used by each bar. */
+.mast, nav, #output-panel .bar, #output-panel .foot {
+  transition: margin .2s ease, transform .2s ease, opacity .16s ease, visibility .2s;
+}
+#paper { transition: padding .2s ease; }
+.reading-down :is(.mast, nav, #output-panel .bar, #output-panel .foot) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.reading-down .mast { margin-top: calc(-1 * var(--mast-height)); }
+.reading-down #output-panel .bar { margin-top: calc(-1 * var(--bar-height)); }
+.reading-down nav { transform: translateY(calc(-1 * var(--bar-height))); }
+.reading-down #output-panel .foot { margin-bottom: calc(-1 * var(--foot-height)); }
+.reading-down #paper {
+  padding-block: calc(var(--mast-height) + var(--bar-height)) var(--foot-height);
+}
 dialog {
   width: min(526px, calc(100vw - 32px));
   padding: 0;
   max-height: 75dvh;
-  background: var(--surface);
+  background: var(--float-surface);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: 0 22px 80px #0b211c38;
 }
 dialog[open] { display: flex; flex-direction: column; animation: appear .14s ease-out; }
-dialog::backdrop { background: #11241f48; }
-.passage-head { gap: 10px; padding: 14px 16px 14px 25px; border-bottom: 1px solid var(--line); color: var(--green); }
+dialog::backdrop { background: #11241f32; }
+.passage-head { gap: 8px; padding: 12px 14px 12px 22px; border-bottom: 1px solid var(--line); color: var(--green); }
 .passage-head svg { width: 21px; height: 21px; }
 #reference { margin: 0; color: var(--ink); font: 700 19px/1.5 var(--serif); overflow-wrap: anywhere; max-height: 4.5em; overflow: auto; }
-#close { margin-left: auto; color: var(--soft); flex-shrink: 0; }
+#copy { margin-left: auto; flex: 0 0 66px; padding: 0 4px; gap: 5px; }
+#copy svg { width: 17px; height: 17px; }
+#copy.copied { background: var(--wash); }
+#copy.copied svg { display: none; }
+#close { color: var(--soft); flex-shrink: 0; }
 #verses { padding: 22px 28px 27px; }
-#verses p { margin: 0 0 .62em; display: flex; gap: .7em; }
-#verses p:last-child { margin: 0; }
-#verses .num { color: var(--gold); font: 600 .74em/2.5 var(--sans); flex: none; }
-#verses h3 { color: var(--green); font-size: .96em; margin: .7em 0; }
-#verses h3:first-child { margin-top: 0; }
-#verses small { display: block; font: .77em/1.8 var(--sans); color: var(--muted); }
+#verses p { margin: 0; }
+#verses .num { margin: 0 .32em 0 .48em; color: var(--gold); font: 650 .71em/1 var(--sans); vertical-align: .4em; white-space: nowrap; }
+#verses .num:first-child { margin-left: 0; }
+#verses small { font: .77em/1.8 var(--sans); color: var(--soft); }
+#passage-status:not(:empty) {
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--green);
+  text-align: center;
+  font-size: 13px;
+}
+#passage-status textarea { display: block; width: 100%; margin-top: 6px; resize: none; font-size: 16px; }
 #retry { margin: 0 auto 20px; flex: none; }
 #notice:not(:empty) {
   position: fixed;
@@ -319,9 +355,9 @@ dialog::backdrop { background: #11241f48; }
   [data-sample] article > h1:first-child { font-size: min(1.83em, 3.3vw); }
 }
 @media (max-width: 800px) {
-  :root { --gutter: 0px; --pad: clamp(20px, 5vw, 32px); }
+  :root { --gutter: 0px; --pad: clamp(20px, 5vw, 32px); --mast-height: 64px; --bar-height: 54px; --foot-height: 42px; }
   body { padding: 0; background: var(--surface); }
-  .mast, .focus .mast { min-height: 64px; width: 100%; padding: 0 16px; }
+  .mast, .focus .mast { width: 100%; padding: 0 16px; }
   .brand { gap: 7px; }
   .brand strong { font-size: 22px; }
   .brand img { width: 33px; height: 33px; }
@@ -334,7 +370,7 @@ dialog::backdrop { background: #11241f48; }
   nav button { height: 32px; gap: 6px; padding: 0 13px; border-radius: 7px; }
   nav [aria-pressed="true"] { font-weight: 600; color: var(--green); background: var(--surface); box-shadow: 0 1px 4px #25372e1a; }
   .panel { width: 100%; border: none; border-radius: 0; box-shadow: none; }
-  .bar { min-height: 54px; padding-right: 12px; }
+  .bar { padding-right: 12px; }
   [data-pane="source"] #output-panel, [data-pane="read"] #input-panel { display: none; }
   [data-pane="source"] #input-panel { display: flex; }
   #input { font-size: 16px; padding-inline: var(--pad); }
@@ -343,12 +379,14 @@ dialog::backdrop { background: #11241f48; }
   article h1 { font-size: 1.58em; }
   article h2 { margin-top: 1.14em; }
   article blockquote { padding: .78em .9em; }
-  .foot { min-height: 42px; font-size: 12px; padding-bottom: env(safe-area-inset-bottom); }
+  .foot { font-size: 12px; padding-bottom: env(safe-area-inset-bottom); }
   dialog { max-height: 78dvh; }
 }
 @media (max-width: 520px) {
   dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 19px 19px 0 0; padding-bottom: env(safe-area-inset-bottom); }
-  .passage-head { padding: 12px 14px 12px 20px; }
+  .passage-head { padding: 10px 10px 10px 18px; gap: 6px; }
+  .passage-head > svg { display: none; }
+  #reference { font-size: 17px; }
   #verses { padding: 1.1em; }
 }
 @media (max-width: 374px) {
@@ -356,6 +394,6 @@ dialog::backdrop { background: #11241f48; }
   nav button { padding-inline: 9px; }
 }
 @media (max-height: 530px) {
-  .mast { min-height: 52px; }
+  :root { --mast-height: 52px; --foot-height: 0px; }
   .foot { display: none; }
 }
