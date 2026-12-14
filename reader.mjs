@@ -89,7 +89,6 @@ function render() {
   const count = markReferences(tpl.content);
   article.replaceChildren(tpl.content);
   $('ref-count').textContent = count ? count + ' 处经文' : '';
-  $('hint').textContent = count ? '点击绿色出处，查看和合本经文' : '支持约 3:16、诗篇 23:1–6 等写法';
 }
 
 // Only movements in the article count. The source, passage and programmatic

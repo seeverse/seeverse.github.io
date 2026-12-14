@@ -40,6 +40,8 @@ async function exercise(browser, url, width, height, phone) {
     await p.goto(url, {waitUntil:'networkidle',timeout:60000});
     await p.locator('.ref').first().waitFor();
     await shot('start');
+    assert.equal(await p.locator('#hint, #output-panel .foot, #empty p').count(),0);
+    assert.equal(await p.locator('#output-panel .bar #ref-count').textContent(),'4 处经文');
     assert.equal(await p.locator('.ref').count(), 4);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     await p.locator('.ref').first().click();
