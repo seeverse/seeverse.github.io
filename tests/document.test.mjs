@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import markdownit from '../assets/markdown-it.min.mjs';
-import {parseDocument, copyMarkdown, characters, INPUT_LIMIT, COPY_LIMIT} from '../document.mjs';
+import {parseDocument, copyMarkdown, richClipboardHtml, characters, INPUT_LIMIT, COPY_LIMIT} from '../document.mjs';
 
 const bible = JSON.parse(readFileSync(new URL('../assets/cuv.json', import.meta.url)));
 function expand(source) {
@@ -53,6 +53,24 @@ test('旧版粗体及纯文本经文粘贴回来时不重复插入，不改用�
 test('内置经文可直接放入行内代码和表格，不含反引号及竖线',()=>{
   assert.doesNotMatch(JSON.stringify(bible),/[`|]/);
   assert.equal(expand('创世记 1:1').text,'创世记 1:1〔`¹ 起初，　神创造天地。`〕');
+});
+
+test('富文本与 Markdown 对齐：只给经文上色，保留原来的标题、列表、代码和表格',()=>{
+  const {text,records} = expand('# 标题\n\n- **创1:1-30** 和 `约3:16`\n\n> 诗23:1\n\n甲 | 乙\n---|---\n徒8:37 | [链接](https://example.org)');
+  const html = richClipboardHtml(text);
+  assert.equal(records.length,3);
+  assert.equal(html.match(/background-color:/g).length,3);
+  for (const record of records) assert(html.includes('>'+record.extra.slice(1,-1)+'</span>'));
+  assert(html.includes('<strong>创1:1-30</strong>〔<code'));
+  for (const tag of ['<h1>标题</h1>', '<li>', '<blockquote>', '<table>', '<code>约3:16</code>', '<a href="https://example.org">链接</a>']) assert(html.includes(tag),tag);
+  assert.doesNotMatch(html,/<button|`|\*\*|class="ref"/);
+});
+
+test('剪贴板 HTML 不含网页控件、外部图片、脚本或不安全的链接',()=>{
+  const html = richClipboardHtml('<script>alert(1)</script>\n\n![图](https://example.org/pixel) [坏](javascript:alert) 〔`¹ <img src=x onerror=alert(1)>`〕');
+  assert.doesNotMatch(html,/<img|<script|<a\b|<button|example.org/);
+  assert(html.includes('&lt;img'));
+  assert(html.includes('〔图片：图〕'));
 });
 
 test('表格中的转义竖线、同名重复单元格与嵌套列表对齐',()=>{

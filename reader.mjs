@@ -1,4 +1,4 @@
-import { parseDocument, copyMarkdown, characters, INPUT_LIMIT } from './document.mjs';
+import { parseDocument, copyMarkdown, richClipboardHtml, characters, INPUT_LIMIT } from './document.mjs?v=rich1';
 import { previewPassage, clipboardQuote } from './references.mjs';
 import lengths from './assets/lengths.mjs';
 
@@ -272,12 +272,28 @@ async function setMode(inline) {
   } else inlineData = null;
   $('popup-mode').setAttribute('aria-pressed',String(!inline));
   $('inline-mode').setAttribute('aria-pressed',String(inline));
-  $('copy-all').title = inline ? '复制含经文的 Markdown 全文' : '复制 Markdown 原文';
   withPosition(render);
 }
 $('popup-mode').onclick = () => setMode(false);
 $('inline-mode').onclick = () => setMode(true);
-$('copy-all').onclick = async () => {
+async function copyFullText(markdown, includeRich) {
+  if (includeRich && navigator.clipboard?.write && window.ClipboardItem) {
+    try {
+      // One clipboard item: rich editors can use HTML; plain editors get Markdown.
+      const item = new ClipboardItem({
+        'text/html': new Blob([richClipboardHtml(markdown)], {type:'text/html'}),
+        'text/plain': new Blob([markdown], {type:'text/plain'}),
+      });
+      await navigator.clipboard.write([item]);
+      return '已复制富文本和 Markdown';
+    } catch {
+      // Some browsers support only plain text, or reject large HTML payloads.
+    }
+  }
+  await navigator.clipboard.writeText(markdown);
+  return includeRich ? '仅复制了 Markdown，浏览器未能复制富文本' : '已复制 Markdown 全文';
+}
+$('copy-all').onclick = async event => {
   if (switching || !input.value.trim()) return;
   $('notice').textContent = '';
   if (timer) render();
@@ -291,8 +307,8 @@ $('copy-all').onclick = async () => {
     return;
   }
   try {
-    await navigator.clipboard.writeText(result.text);
-    if (!warning.open) notice('已复制 Markdown 全文');
+    const message = await copyFullText(result.text, !event.shiftKey);
+    if (!warning.open) notice(message);
   } catch {
     warn('不支持复制全文','浏览器未能写入剪贴板。请检查剪贴板权限，或缩短原文后重试。');
   }

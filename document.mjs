@@ -52,6 +52,27 @@ md.inline.ruler.at('text', (state, silent) => {
 });
 
 const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
+// Rich editors may paste Markdown as literal text. Give them a separate,
+// self-contained rendering of the exact export, never the live reader DOM.
+const rich = markdownit({html:false, breaks:true, linkify:false});
+rich.renderer.rules.image = md.renderer.rules.image;
+rich.validateLink = url => /^https?:\/\//i.test(url) && md.validateLink(url);
+const renderCode = rich.renderer.rules.code_inline;
+rich.renderer.rules.code_inline = (tokens,i,...args) => {
+  const body = tokens[i].content;
+  if (!SUPERSCRIPT.includes(body[0]) || !tokens[i-1]?.content.endsWith('〔') ||
+      !tokens[i+1]?.content.startsWith('〕')) return renderCode(tokens,i,...args);
+  // Keep <code> as a fallback for importers that remove inline colors.
+  return '<code style="font-family:inherit;white-space:normal">' +
+    '<span style="background-color:#fff2cc;color:#85431c;font-weight:400">' +
+    escape(body) + '</span></code>';
+};
+
+export function richClipboardHtml(markdown) {
+  return rich.render(markdown).trim();
+}
+
 function passageText(data, ref) {
   const {rows,truncated} = previewPassage(data,ref);
   const multi = rows.some(r => r.ch !== rows[0].ch);

@@ -9,7 +9,7 @@
   <meta name="description" content="粘贴 Markdown，点击经文出处，随文阅读中文和合本。无需登录，内容不上传、不保存。">
   <link rel="icon" href="./assets/book.svg">
   <link rel="stylesheet" href="./reader.css">
-  <script type="module" src="./reader.mjs"></script>
+  <script type="module" src="./reader.mjs?v=rich1"></script>
 </head>
 <body data-pane="read" data-sample>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -35,7 +35,7 @@
       <button id="theme" class="icon-btn" title="夜间模式" aria-label="夜间模式">
         <svg><use href="#moon"/></svg>
       </button>
-      <button id="copy-all" class="outline" title="复制 Markdown 原文" disabled>
+      <button id="copy-all" class="outline" title="复制富文本和 Markdown；按住 Shift 单击仅复制 Markdown" disabled>
         <svg><use href="#sheets"/></svg>复制全文
       </button>
       <button id="focus" class="outline" aria-pressed="false">

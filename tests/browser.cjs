@@ -11,7 +11,7 @@ const types = {'.html':'text/html', '.mjs':'text/javascript', '.css':'text/css',
 
 async function serve() {
   const server = http.createServer((req,res) => {
-    const name = req.url === '/' ? '/index.html' : req.url;
+    const name = req.url === '/' ? '/index.html' : req.url.split('?')[0];
     const file = path.resolve(root, '.' + name);
     if (!file.startsWith(root + path.sep) || !types[path.extname(file)] || !fs.existsSync(file)) {
       res.writeHead(404).end();
@@ -120,13 +120,14 @@ async function exercise(browser, url, width, height, phone) {
     assert.equal(await p.evaluate(() => localStorage.length + sessionStorage.length),0);
     for (const [method,address] of requests) {
       assert.equal(method,'GET');
-      assert(address.startsWith(url) && !address.includes('?'),address);
+      assert(address.startsWith(url),address);
+      if (address.includes('?')) assert(['reader.mjs?v=rich1','document.mjs?v=rich1'].includes(address.slice(url.length)),address);
     }
     await key('input').fill('不会留存的内容');
     await p.reload({waitUntil:'networkidle'});
     assert(!((await key('input').inputValue()).includes('不会留存')));
     assert.deepEqual(errors,[]);
-    console.log(width, 'OK: inline, Markdown copy, limits, clipboard rejection, toolbar, verses, paste, reload, requests');
+    console.log(width, 'OK: inline, rich + Markdown copy, limits, clipboard rejection, toolbar, verses, paste, reload, requests');
   } catch(err) {
     console.error({errors, requests});
     await shot('failure');
@@ -144,6 +145,25 @@ async function checkInline(p,shot,width) {
     document.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
   },text);
   const original = await key('input').inputValue();
+  // Use the browser's real ClipboardItem and Blobs, but intercept writes so
+  // tests do not touch the user's system clipboard.
+  await p.evaluate(()=>{
+    navigator.clipboard.writeText = async text => { window.copied = text; window.rich = null; };
+    navigator.clipboard.write = async items => {
+      if (items.length !== 1) throw Error('expected one item');
+      const [item] = items;
+      window.rich = await (await item.getType('text/html')).text();
+      window.copied = await (await item.getType('text/plain')).text();
+    };
+  });
+  const copyBoth = async () => {
+    await p.evaluate(()=>{window.rich = window.copied = null;});
+    await key('copy-all').click();
+    await p.waitForFunction(()=>window.copied !== null);
+    const result = await p.evaluate(()=>({text:window.copied,html:window.rich}));
+    assert(result.html && result.text);
+    return result;
+  };
   await key('inline-mode').click();
   await p.locator('.inline-verse').first().waitFor();
   assert.equal(await p.locator('.ref + .inline-verse').count(),4);
@@ -151,31 +171,37 @@ async function checkInline(p,shot,width) {
   assert(await p.locator('.inline-verse').first().evaluate(el=>getComputedStyle(el).color!==getComputedStyle(el.parentNode).color));
   assert.equal(await p.locator('.inline-verse').first().evaluate(el=>getComputedStyle(el).fontWeight),'400');
   await shot('inline');
-  await key('copy-all').click();
-  const sample = await p.evaluate(()=>window.copied);
+  const {text:sample,html} = await copyBoth();
   assert(sample.includes('**诗篇 23:2–3**〔`²'));
   assert(sample.includes('> —— 诗篇 23:1〔`¹'));
   assert(sample.startsWith('# 安歇的水边'));
+  assert.equal(html.match(/background-color:/g).length,4);
+  assert(!html.includes('<button'));
+  await key('copy-all').click({modifiers:['Shift']});
+  assert.equal(await p.evaluate(()=>window.copied),sample);
+  assert.equal(await p.evaluate(()=>window.rich),null);
   await key('popup-mode').click();
-  await key('copy-all').click();
-  assert.equal(await p.evaluate(()=>window.copied),original);
+  const popup = await copyBoth();
+  assert.equal(popup.text,original);
+  assert(popup.html.includes('<h1>安歇的水边</h1>'));
+  assert(popup.html.includes('<strong>好牧人</strong>'));
+  assert(!popup.html.includes('background-color:'));
   assert.equal(await p.locator('.inline-verse').count(),0);
   const text = '# 标题\n\n- **创世纪 1:1 到 30:1**，参看 约3:16。\n\n> `诗23:1` 和 [罗8:28](https://example.org)';
   await paste(text);
   await key('inline-mode').click();
   assert.equal(await p.locator('.inline-verse').count(),2);
   assert.match(await p.locator('.inline-verse').first().innerText(),/¹⁰[^〕]*……〕$/);
-  await key('copy-all').click();
-  const output = await p.evaluate(()=>window.copied);
+  const {text:output,html:richOutput} = await copyBoth();
   assert.match(output,/\*\*创世纪 1:1 到 30:1\*\*〔`¹.*……`〕，参看 约3:16〔`¹⁶/);
   assert(output.endsWith('> `诗23:1` 和 [罗8:28](https://example.org)'));
+  await checkRichEditor(p,richOutput,width);
   await paste(output);
   assert.equal(await p.locator('article li code').count(),2);
   assert.equal(await p.locator('.inline-verse').count(),0);
   assert(await p.locator('article li code').first().evaluate(el=>el.getClientRects().length>1));
   assert(await key('paper').evaluate(el=>el.scrollWidth<=el.clientWidth));
-  await key('copy-all').click();
-  assert.equal(await p.evaluate(()=>window.copied),output);
+  assert.deepEqual(await copyBoth(),{text:output,html:richOutput});
   await shot('code');
   await paste(text);
   await paste('字'.repeat(100001));
@@ -186,8 +212,7 @@ async function checkInline(p,shot,width) {
   await key('dismiss').click();
   if (width===390 || width===1440) {
     await paste('字'.repeat(99999)+'🌳');
-    await key('copy-all').click();
-    assert.equal(await p.evaluate(()=>Array.from(window.copied).length),100000);
+    assert.equal(Array.from((await copyBoth()).text).length,100000);
     const previous = await p.evaluate(()=>window.copied);
     const many = '创1:1-12\n\n'.repeat(1000);
     await paste(many);
@@ -200,6 +225,10 @@ async function checkInline(p,shot,width) {
     await key('dismiss').click();
     await paste(text);
   }
+  await p.evaluate(()=>{navigator.clipboard.write=async()=>{throw Error('no html');};});
+  await key('copy-all').click();
+  assert.equal(await p.evaluate(()=>window.copied),output);
+  assert.match(await key('notice').innerText(),/仅复制了 Markdown/);
   await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('unavailable');};});
   await key('copy-all').click();
   await key('warning').waitFor();
@@ -207,6 +236,38 @@ async function checkInline(p,shot,width) {
   await key('dismiss').click();
   await p.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copied=text;};});
   await key('popup-mode').click();
+}
+
+// A generic rich text input, not a logged-in Yuque session.
+async function checkRichEditor(p,html,width) {
+  const editor = await p.context().newPage();
+  try {
+    await editor.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><div contenteditable="true" style="max-width:700px;min-height:160px;margin:24px auto;font:17px/1.8 sans-serif"></div>');
+    await editor.bringToFront();
+    await editor.locator('[contenteditable]').click();
+    // Chrome can return false after inserting all blocks. Inspect the actual DOM.
+    await editor.evaluate(value=>{
+      const el = document.querySelector('[contenteditable]');
+      el.focus();
+      window.getSelection().collapse(el,0);
+      document.execCommand('insertHTML',false,value);
+    },html);
+    assert.equal(await editor.locator('h1').innerText(),'标题');
+    assert.equal(await editor.locator('li strong').innerText(),'创世纪 1:1 到 30:1');
+    assert.doesNotMatch(await editor.locator('[contenteditable]').innerText(),/\*\*|# 标题|`/);
+    assert.equal(await editor.locator('li code span').count(),2);
+    const verse = editor.locator('li code span').first();
+    assert.match(await verse.innerText(),/¹⁰.*……$/);
+    assert.equal(await verse.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 242, 204)');
+    assert.equal(await verse.evaluate(el=>getComputedStyle(el).fontWeight),'400');
+    assert.equal(await editor.locator('blockquote code').innerText(),'诗23:1');
+    assert.equal(await editor.locator('blockquote a').innerText(),'罗8:28');
+    assert(await editor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if (dir) await editor.screenshot({path:path.join(dir,(live?'live-':'local-')+width+'-rich.png')});
+  } finally {
+    await editor.close();
+    await p.bringToFront();
+  }
 }
 
 async function checkReading(p,phone,shot) {
