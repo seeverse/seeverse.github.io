@@ -152,8 +152,8 @@ async function checkInline(p,shot,width) {
   await shot('inline');
   await key('copy-all').click();
   const sample = await p.evaluate(()=>window.copied);
-  assert(sample.includes('**诗篇 23:2–3**〔²'));
-  assert(sample.includes('> —— 诗篇 23:1〔¹'));
+  assert(sample.includes('**诗篇 23:2–3**〔**²'));
+  assert(sample.includes('> —— 诗篇 23:1〔**¹'));
   assert(sample.startsWith('# 安歇的水边'));
   await key('popup-mode').click();
   await key('copy-all').click();
@@ -166,7 +166,7 @@ async function checkInline(p,shot,width) {
   assert.match(await p.locator('.inline-verse').first().innerText(),/¹⁰[^〕]*……〕$/);
   await key('copy-all').click();
   const output = await p.evaluate(()=>window.copied);
-  assert.match(output,/\*\*创世纪 1:1 到 30:1\*\*〔¹.*……〕，参看 约3:16〔/);
+  assert.match(output,/\*\*创世纪 1:1 到 30:1\*\*〔\*\*¹.*……\*\*〕，参看 约3:16〔\*\*/);
   assert(output.endsWith('> `诗23:1` 和 [罗8:28](https://example.org)'));
   await paste('字'.repeat(100001));
   await key('warning').waitFor();

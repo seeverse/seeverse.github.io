@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import markdownit from '../assets/markdown-it.min.mjs';
 import {parseDocument, copyMarkdown, characters, INPUT_LIMIT, COPY_LIMIT} from '../document.mjs';
 
 const bible = JSON.parse(readFileSync(new URL('../assets/cuv.json', import.meta.url)));
@@ -22,12 +23,24 @@ test('相同经文在代码、链接、图片、引用标签中不插入，不�
   const {text,html,records} = expand(source);
   assert.equal(records.length,4);
   assert.equal(html.match(/class="inline-verse"/g).length,4);
-  assert(text.startsWith('# **约3:16**〔¹⁶'));
-  assert(text.includes('***约3:16***〔¹⁶'));
-  assert(text.includes('`约3:16`，约3:16〔¹⁶'));
-  assert.equal(text.replace(/〔¹⁶[^〕]+〕/g,''),source);
+  assert(text.startsWith('# **约3:16**〔**¹⁶'));
+  assert(text.includes('***约3:16***〔**¹⁶'));
+  assert(text.includes('`约3:16`，约3:16〔**¹⁶'));
+  assert.equal(text.replace(/〔\*\*¹⁶[^〕]+〕/g,''),source);
   assert.equal(copyMarkdown(source,parseDocument(source).records).text,source);
   assert.equal(expand(text).text,text);
+});
+
+test('标准 Markdown 可整段加粗，紧挨汉字、标点或加粗的出处仍能正确解析',()=>{
+  const common = markdownit('commonmark');
+  for (const source of ['参约3:16记载','**约3:16**，再读','*约3:16*。','约3:16','**阅读约3:16之后**','约3:16-18']) {
+    const {text,records} = expand(source);
+    const output = common.render(text);
+    assert.equal(records.length,1,source);
+    assert(output.includes('〔<strong>'+records[0].extra.slice(1,-1)+'</strong>〕'),output);
+    assert(!output.includes('**'),output);
+    assert.equal(expand(text).text,text);
+  }
 });
 
 test('表格中的转义竖线、同名重复单元格与嵌套列表对齐',()=>{
@@ -43,21 +56,21 @@ test('表格中的转义竖线、同名重复单元格与嵌套列表对齐',()=
 test('单处十节、跨章、合节、脚注和省略号',()=>{
   assert.doesNotMatch(expand('创1:1-10').text,/……/);
   const long = expand('创世纪 1:1 到 30:1').text;
-  assert.match(long,/¹⁰.*……〕$/);
+  assert.match(long,/¹⁰.*……\*\*〕$/);
   assert(!long.includes('¹¹'));
   assert.match(expand('创1:31-2:1').text,/¹:³¹.+²:¹/);
   assert.match(expand('创24:30').text,/²⁹–³⁰/);
   assert.match(expand('徒8:37').text,/有古卷加/);
-  assert.equal(expand('> 创1:1-20，另见启22:1-15').text.match(/……〕/g).length,2);
+  assert.equal(expand('> 创1:1-20，另见启22:1-15').text.match(/……\*\*〕/g).length,2);
 });
 
 test('10 万输入和 20 万输出计入空白，按 Unicode 码点计数，超限不输出残篇',()=>{
   assert.equal(characters('字 😃\n'),4);
   assert.equal(characters('🌳'.repeat(INPUT_LIMIT)),100000);
   const source = '字'.repeat(INPUT_LIMIT);
-  const extra = '🌳'.repeat(COPY_LIMIT-INPUT_LIMIT);
+  const extra = '〔' + '🌳'.repeat(COPY_LIMIT-INPUT_LIMIT-6) + '〕';
   assert.equal(copyMarkdown(source,[{at:1,extra}]).count,200000);
-  assert.deepEqual(copyMarkdown(source,[{at:1,extra:extra+' '}]),{error:'length'});
+  assert.deepEqual(copyMarkdown(source,[{at:1,extra:extra.replace('〕',' 〕')}]),{error:'length'});
   const many = '创1:1-12\n\n'.repeat(1000);
   const {records} = parseDocument(many,bible);
   assert.equal(records.length,1000);

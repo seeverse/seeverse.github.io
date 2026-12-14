@@ -134,7 +134,10 @@ function mapReferences(source, tokens, data) {
       }
       record.at = at;
       // Re-pasting a previously expanded document should not double each quote.
-      if (at >= 0 && source[at] === '〔' && SUPERSCRIPT.includes(source[at+1])) continue;
+      if (at >= 0 && source[at] === '〔') {
+        const digit = at + (source.startsWith('**',at+1) ? 3 : 1);
+        if (SUPERSCRIPT.includes(source[digit])) continue;
+      }
       if (!cache.has(ref.title)) cache.set(ref.title,passageText(data,ref));
       record.extra = cache.get(ref.title);
     }
@@ -157,7 +160,10 @@ export function copyMarkdown(source, records) {
   for (const record of records) {
     if (!record.extra) continue;
     if (!(record.at > at && record.at <= source.length)) return {error:'position'};
-    const extra = record.extra.replace(/[\\`*_[\]<>|~]/g,'\\$&');
+    // Keep the punctuation outside the emphasis so it can't join adjacent
+    // stars in a bold reference or depend on spaces between Chinese words.
+    const body = record.extra.slice(1,-1).replace(/[\\`*_[\]<>|~]/g,'\\$&');
+    const extra = '〔**' + body + '**〕';
     count += characters(extra,COPY_LIMIT-count);
     if (count > COPY_LIMIT) return {error:'length'};
     pieces.push(source.slice(at,record.at),extra);
