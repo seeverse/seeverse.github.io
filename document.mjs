@@ -133,9 +133,11 @@ function mapReferences(source, tokens, data) {
         at += next.markup.length;
       }
       record.at = at;
-      // Re-pasting a previously expanded document should not double each quote.
+      // Recognize code spans and the earlier bold/plain exports on re-paste.
       if (at >= 0 && source[at] === '〔') {
-        const digit = at + (source.startsWith('**',at+1) ? 3 : 1);
+        let digit = at + 1;
+        if (source[digit] === '`') digit++;
+        else if (source.startsWith('**',digit)) digit += 2;
         if (SUPERSCRIPT.includes(source[digit])) continue;
       }
       if (!cache.has(ref.title)) cache.set(ref.title,passageText(data,ref));
@@ -152,7 +154,7 @@ export function parseDocument(source, data = null) {
   return {html, records};
 }
 
-// No HTML conversion or reserialization. Only generated content is escaped.
+// No HTML conversion or reserialization. Only splice in generated code spans.
 export function copyMarkdown(source, records) {
   let count = characters(source,COPY_LIMIT), at = 0;
   if (count > COPY_LIMIT) return {error:'length'};
@@ -160,10 +162,9 @@ export function copyMarkdown(source, records) {
   for (const record of records) {
     if (!record.extra) continue;
     if (!(record.at > at && record.at <= source.length)) return {error:'position'};
-    // Keep the punctuation outside the emphasis so it can't join adjacent
-    // stars in a bold reference or depend on spaces between Chinese words.
-    const body = record.extra.slice(1,-1).replace(/[\\`*_[\]<>|~]/g,'\\$&');
-    const extra = '〔**' + body + '**〕';
+    // Outside brackets separate the ticks from adjacent user code. Code spans
+    // take literal text; the bundled edition has no backticks or table pipes.
+    const extra = '〔`' + record.extra.slice(1,-1) + '`〕';
     count += characters(extra,COPY_LIMIT-count);
     if (count > COPY_LIMIT) return {error:'length'};
     pieces.push(source.slice(at,record.at),extra);

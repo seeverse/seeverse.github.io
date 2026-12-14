@@ -252,7 +252,7 @@ article .align-center { text-align: center; }
 article .align-right { text-align: right; }
 article .inline-verse {
   color: var(--scripture);
-  font: 500 var(--size)/1.9 var(--serif);
+  font: 400 var(--size)/1.9 var(--serif);
   letter-spacing: normal;
 }
 article .ref {
