@@ -103,6 +103,7 @@ async function exercise(browser, url, width, height, phone) {
     await shot('night');
     await key('theme').click();
     await key('reset').click();
+    await checkInline(p,shot,width);
     await checkReading(p,phone,shot);
     // Emulate both permission outcomes. Never read or change the system clipboard.
     await p.evaluate(() => Object.defineProperty(navigator,'clipboard',{
@@ -125,7 +126,7 @@ async function exercise(browser, url, width, height, phone) {
     await p.reload({waitUntil:'networkidle'});
     assert(!((await key('input').inputValue()).includes('不会留存')));
     assert.deepEqual(errors,[]);
-    console.log(width, 'OK: toolbar, continuous verses, ten-verse preview, clipboard, paste, reload, requests');
+    console.log(width, 'OK: inline, Markdown copy, limits, clipboard rejection, toolbar, verses, paste, reload, requests');
   } catch(err) {
     console.error({errors, requests});
     await shot('failure');
@@ -133,6 +134,69 @@ async function exercise(browser, url, width, height, phone) {
   } finally {
     await ctx.close();
   }
+}
+
+async function checkInline(p,shot,width) {
+  const key = id => p.locator('#'+id);
+  const paste = text => p.evaluate(text => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain',text);
+    document.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+  },text);
+  const original = await key('input').inputValue();
+  await key('inline-mode').click();
+  await p.locator('.inline-verse').first().waitFor();
+  assert.equal(await p.locator('.ref + .inline-verse').count(),4);
+  assert.equal(await key('input').inputValue(),original);
+  assert(await p.locator('.inline-verse').first().evaluate(el=>getComputedStyle(el).color!==getComputedStyle(el.parentNode).color));
+  await shot('inline');
+  await key('copy-all').click();
+  const sample = await p.evaluate(()=>window.copied);
+  assert(sample.includes('**诗篇 23:2–3**〔²'));
+  assert(sample.includes('> —— 诗篇 23:1〔¹'));
+  assert(sample.startsWith('# 安歇的水边'));
+  await key('popup-mode').click();
+  await key('copy-all').click();
+  assert.equal(await p.evaluate(()=>window.copied),original);
+  assert.equal(await p.locator('.inline-verse').count(),0);
+  const text = '# 标题\n\n- **创世纪 1:1 到 30:1**，参看 约3:16。\n\n> `诗23:1` 和 [罗8:28](https://example.org)';
+  await paste(text);
+  await key('inline-mode').click();
+  assert.equal(await p.locator('.inline-verse').count(),2);
+  assert.match(await p.locator('.inline-verse').first().innerText(),/¹⁰[^〕]*……〕$/);
+  await key('copy-all').click();
+  const output = await p.evaluate(()=>window.copied);
+  assert.match(output,/\*\*创世纪 1:1 到 30:1\*\*〔¹.*……〕，参看 约3:16〔/);
+  assert(output.endsWith('> `诗23:1` 和 [罗8:28](https://example.org)'));
+  await paste('字'.repeat(100001));
+  await key('warning').waitFor();
+  assert.match(await key('warn-message').innerText(),/10 万/);
+  assert.equal(await key('notice').textContent(),'');
+  assert.equal(await key('input').inputValue(),text);
+  await key('dismiss').click();
+  if (width===390 || width===1440) {
+    await paste('字'.repeat(99999)+'🌳');
+    await key('copy-all').click();
+    assert.equal(await p.evaluate(()=>Array.from(window.copied).length),100000);
+    const previous = await p.evaluate(()=>window.copied);
+    const many = '创1:1-12\n\n'.repeat(1000);
+    await paste(many);
+    assert.equal(await p.locator('.inline-verse').count(),1000);
+    await key('copy-all').click();
+    await key('warning').waitFor();
+    assert.match(await key('warn-message').innerText(),/20 万/);
+    assert.equal(await p.evaluate(()=>window.copied),previous);
+    await shot('limit');
+    await key('dismiss').click();
+    await paste(text);
+  }
+  await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('unavailable');};});
+  await key('copy-all').click();
+  await key('warning').waitFor();
+  assert.match(await key('warn-message').innerText(),/剪贴板/);
+  await key('dismiss').click();
+  await p.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copied=text;};});
+  await key('popup-mode').click();
 }
 
 async function checkReading(p,phone,shot) {

@@ -74,7 +74,7 @@ books.forEach((row, id) => row.forEach(word => aliases.set(word.toLowerCase().re
 const pattern = books.flat().sort((a,b) => b.length - a.length).join('|').replaceAll('_', '[ \\t]*');
 const number = '(?:[0-9]+|[零〇一二三四五六七八九十百两兩]+)';
 const gap = '[ \\t\\u00a0\\u3000]*';
-const bookPattern = new RegExp(`(?:${pattern})(?=》?${gap}第?${gap}${number})`, 'gi');
+const bookPattern = new RegExp(`(?:${pattern})(?=》?${gap}(?:第${gap})?${number})`, 'gi');
 const numeral = new RegExp(`${gap}(?:第${gap})?(${number})`, 'y');
 const unit = /[ \t\u00a0\u3000]*([章篇:：﹕])/y;
 const verseMark = /[ \t\u00a0\u3000]*[节節]/y;

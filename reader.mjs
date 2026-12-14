@@ -1,5 +1,5 @@
-import markdownit from './assets/markdown-it.min.mjs';
-import { findReferences, previewPassage, clipboardQuote } from './references.mjs';
+import { parseDocument, copyMarkdown, characters, INPUT_LIMIT } from './document.mjs';
+import { previewPassage, clipboardQuote } from './references.mjs';
 import lengths from './assets/lengths.mjs';
 
 const $ = id => document.getElementById(id);
@@ -22,49 +22,20 @@ const sample = `# 安歇的水边
 - **好牧人**：约翰福音 10:11–15
 - **卸下忧虑**：彼前 5:7`;
 
-const md = markdownit({html:false, breaks:true, linkify:false});
-// Never request a URL embedded in a pasted document automatically.
-md.renderer.rules.image = (tokens, i) =>
-  md.utils.escapeHtml('〔图片：' + (tokens[i].content || '未命名') + '〕');
-// Translate the parser's table alignment to static CSS classes before HTML parsing.
-for (const tag of ['th','td']) {
-  md.renderer.rules[tag + '_open'] = (tokens,i) => {
-    const align = tokens[i].attrGet('style')?.split(':')[1];
-    return ['left','center','right'].includes(align)
-      ? '<' + tag + ' class="align-' + align + '">' : '<' + tag + '>';
-  };
-}
 const attached = new WeakMap();
-function markReferences(fragment) {
-  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
-  const nodes = [];
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (!node.parentElement?.closest('code,pre,a') && /\d|[０-９一二三四五六七八九十百]/.test(node.data))
-      nodes.push(node);
-  }
-  let count = 0;
-  for (const node of nodes) {
-    const refs = findReferences(node.data);
-    if (!refs.length) continue;
-    const replacement = document.createDocumentFragment();
-    let offset = 0;
-    for (const ref of refs) {
-      const button = document.createElement('button');
-      button.className = 'ref';
-      button.textContent = node.data.slice(ref.start, ref.end);
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.setAttribute('aria-label', '查看经文：' + ref.title);
-      attached.set(button, ref);
-      replacement.append(node.data.slice(offset, ref.start), button);
-      offset = ref.end;
-      count++;
-    }
-    replacement.append(node.data.slice(offset));
-    node.replaceWith(replacement);
-  }
-  return count;
+let records = [];
+let inlineData = null;
+let lastInput = '';
+let switching = false;
+const warning = $('warning');
+function warn(title,message) {
+  clearTimeout(noticeTimer);
+  $('notice').textContent = '';
+  $('warn-title').textContent = title;
+  $('warn-message').textContent = message;
+  if (!warning.open) warning.showModal();
 }
+$('dismiss').onclick = () => warning.close();
 
 let timer;
 function render() {
@@ -75,9 +46,12 @@ function render() {
   $('empty').hidden = filled;
   $('clear').hidden = !source;
   $('sample').hidden = !!source;
-  $('count').textContent = source.replace(/\s/g,'').length + ' 字符';
+  $('count').textContent = characters(source).toLocaleString('zh-CN') + ' 字符';
+  $('copy-all').disabled = !filled || switching;
   const tpl = document.createElement('template');
-  tpl.innerHTML = md.render(source);
+  const parsed = parseDocument(source,inlineData);
+  records = parsed.records;
+  tpl.innerHTML = parsed.html;
   for (const link of tpl.content.querySelectorAll('a')) {
     if (!/^https?:\/\//i.test(link.getAttribute('href') || '')) {
       link.replaceWith(...link.childNodes);
@@ -86,9 +60,16 @@ function render() {
       link.rel = 'noopener noreferrer nofollow';
     }
   }
-  const count = markReferences(tpl.content);
+  tpl.content.querySelectorAll('button.ref').forEach((button,i) => attached.set(button,records[i].ref));
+  const count = records.length;
   article.replaceChildren(tpl.content);
   $('ref-count').textContent = count ? count + ' 处经文' : '';
+}
+
+function acceptInput(value) {
+  if (value.length <= INPUT_LIMIT || characters(value,INPUT_LIMIT) <= INPUT_LIMIT) return true;
+  warn('原文过长','原文最多支持 10 万字符（含空格和换行）。本次输入未添加，请分段粘贴。');
+  return false;
 }
 
 // Only movements in the article count. The source, passage and programmatic
@@ -142,8 +123,10 @@ function switchPane(which) {
   showTools(which === 'read');
 }
 function setDocument(text, isSample = false) {
+  text = text.replace(/\r\n?/g,'\n');
+  if (!acceptInput(text)) return;
   document.body.toggleAttribute('data-sample', isSample);
-  input.value = text;
+  lastInput = input.value = text;
   input.setSelectionRange(0, 0);
   input.scrollTop = 0;
   render();
@@ -160,23 +143,28 @@ function notice(message) {
 }
 
 async function paste() {
+  let text;
   try {
-    const text = await navigator.clipboard.readText();
-    if (text.trim()) setDocument(text);
-    else notice('剪贴板中没有文字');
+    text = await navigator.clipboard.readText();
   } catch {
     if (mobile.matches) switchPane('source');
     input.focus();
     input.select();
     notice(mobile.matches ? '请在原文框内长按，选择「粘贴」' : '请在原文框内按 Ctrl / ⌘ + V 粘贴');
+    return;
   }
+  if (text.trim()) setDocument(text);
+  else notice('剪贴板中没有文字');
 }
 document.querySelectorAll('.paste').forEach(button => button.addEventListener('click', paste));
 document.addEventListener('paste', event => {
-  if (dialog.open) return;
+  if (dialog.open || warning.open) return;
   const text = event.clipboardData?.getData('text/plain');
   if (!text) return;
   if (event.target === input && !document.body.hasAttribute('data-sample')) {
+    const next = input.value.slice(0,input.selectionStart) + text.replace(/\r\n?/g,'\n') +
+      input.value.slice(input.selectionEnd);
+    if (!acceptInput(next)) { event.preventDefault(); return; }
     // Keep native selection replacement and undo for corrections in the source field.
     if (mobile.matches) requestAnimationFrame(() => switchPane('read'));
     return;
@@ -185,6 +173,12 @@ document.addEventListener('paste', event => {
   setDocument(text);
 });
 input.addEventListener('input', () => {
+  if (!acceptInput(input.value)) {
+    input.value = lastInput;
+    return;
+  }
+  lastInput = input.value;
+  $('copy-all').disabled = !lastInput.trim() || switching;
   showTools();
   document.body.removeAttribute('data-sample');
   clearTimeout(timer);
@@ -222,7 +216,7 @@ function focusMode(on) {
 }
 $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'));
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !dialog.open) focusMode(false);
+  if (e.key === 'Escape' && !dialog.open && !warning.open) focusMode(false);
 });
 mobile.addEventListener('change', () => {
   focusMode(false);
@@ -255,6 +249,54 @@ async function loadBible() {
   }
 }
 let bible = loadBible();
+// The popup renderer and inline mode share the same edition and passage limit.
+async function setMode(inline) {
+  if (switching || inline === !!inlineData) return;
+  if (inline) {
+    switching = true;
+    const loading = setTimeout(() => notice('正在加载和合本…'), 350);
+    $('copy-all').disabled = true;
+    $('inline-mode').setAttribute('aria-busy','true');
+    const data = await bible;
+    clearTimeout(loading);
+    if ($('notice').textContent === '正在加载和合本…') $('notice').textContent = '';
+    $('inline-mode').removeAttribute('aria-busy');
+    switching = false;
+    $('copy-all').disabled = !input.value.trim();
+    if (!data) {
+      bible = loadBible();
+      warn('经文尚未加载','仍保留浮窗模式，请检查网络后重新选择「行内」。');
+      return;
+    }
+    inlineData = data;
+  } else inlineData = null;
+  $('popup-mode').setAttribute('aria-pressed',String(!inline));
+  $('inline-mode').setAttribute('aria-pressed',String(inline));
+  $('copy-all').title = inline ? '复制含经文的 Markdown 全文' : '复制 Markdown 原文';
+  withPosition(render);
+}
+$('popup-mode').onclick = () => setMode(false);
+$('inline-mode').onclick = () => setMode(true);
+$('copy-all').onclick = async () => {
+  if (switching || !input.value.trim()) return;
+  $('notice').textContent = '';
+  if (timer) render();
+  const result = copyMarkdown(input.value,records);
+  if (result.error === 'length') {
+    warn('不支持复制全文','插入经文后的 Markdown 超过 20 万字符，无法一次复制。请分段处理，或切换到「浮窗」复制原文。');
+    return;
+  }
+  if (result.error) {
+    warn('无法复制全文','部分经文在原文中的位置无法确认。请简化该处的 Markdown 格式，或切换到「浮窗」复制原文。');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(result.text);
+    if (!warning.open) notice('已复制 Markdown 全文');
+  } catch {
+    warn('不支持复制全文','浏览器未能写入剪贴板。请检查剪贴板权限，或缩短原文后重试。');
+  }
+};
 let activeRef;
 let quote = '', limitHint = '', feedbackTimer;
 function clearFeedback() {
@@ -353,8 +395,10 @@ dialog.addEventListener('close', () => {
 // No drafts, storage or URL parameters. Discard before a possible history snapshot.
 window.addEventListener('pagehide', () => {
   if (dialog.open) dialog.close();
+  if (warning.open) warning.close();
   clearTimeout(timer);
-  input.value = '';
+  lastInput = input.value = '';
+  records = [];
   article.replaceChildren();
 });
 window.addEventListener('pageshow', e => { if (e.persisted) setDocument(sample, true); });
