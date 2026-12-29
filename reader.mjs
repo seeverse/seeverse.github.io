@@ -7,7 +7,7 @@ import { createArticleDraft } from './draft.mjs?v=5e89f1caa0adb164';
 import { webImport } from './web-import.mjs?v=3d9d5fa5eb2e0fa4';
 import { articleAddress } from './article-body.mjs?v=7f06f8317b8e76ae';
 // Standalone window context; not part of the portable reader imports.
-import { verseRows, retarget } from './references.mjs?v=f45eda075594738c';
+import { retarget } from './references.mjs?v=f45eda075594738c';
 import { candidates, picker } from './web-picker.mjs?v=3cfff1f60eaa949e';
 const staticSite = document.body.hasAttribute('data-static');
 const sevenMarks = document.body.hasAttribute('data-sevenmarks');
@@ -26,32 +26,11 @@ const codes = ('GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH 
 function send(type, payload = {}) {
   if (embedded) window.parent.postMessage({type:'seeverse:' + type,...payload}, new URL(document.baseURI).origin);
 }
-function renderLinks({book, parts}, bar) {
-  if (!embedded || !codes[book]) return;
-  const targets = new Map();
-  for (const {a,b} of parts) {
-    for (const p of a.ch === b.ch ? [a] : [a,b]) {
-      const verse = p.v ?? 1;
-      const key = p.ch + ':' + verse;
-      if (targets.has(key)) continue;
-      targets.set(key, {code:codes[book],chapter:p.ch,verse});
-    }
-  }
-  const buttons = [];
-  for (const [label, target] of targets) {
-    const button = element('button', '读经 · ' + label, buttons.length ? 'outline' : 'primary');
-    button.type = 'button';
-    button.onclick = () => send('open', target);
-    buttons.push(button);
-  }
-  bar.replaceChildren(...buttons);
-  bar.hidden = !buttons.length;
-}
 const sample = `# 安歇的水边
 
 ${sevenMarks ? '粘贴 7Marks 文章网址，确认后直接阅读。也可以点「读网页」试读示例，或粘贴其他文章的正文。' : staticSite ? '复制一篇文章，点「粘贴」直接阅读。想直接读取网址，可下载上方的 Android 版。' : '点「读网页」，输入文章网址，确认后提取正文。也可以复制一段文字，点「粘贴」直接阅读。'}
 
-试试下方的绿色出处：点开浮窗读前后文，或选「行内」把经文展开在文章里。
+点绿色出处，在浮窗里上下翻阅经文。点图钉可固定浮窗，拖动标题栏移位，拖右下角调整大小。选「行内」可把经文展开在文章里。
 
 > 耶和华是我的牧者，我必不致缺乏。
 > 主经文：诗篇 23:1
@@ -287,6 +266,8 @@ function setIcon(button, id) {
 }
 $('theme').onclick = () => {
   const dark = document.documentElement.classList.toggle('dark');
+  if (dark) document.documentElement.dataset.readingTheme='dim';
+  else document.documentElement.removeAttribute('data-reading-theme');
   const title = dark ? '日间模式' : '夜间模式';
   $('theme').title = title;
   $('theme').setAttribute('aria-label', title);
@@ -310,7 +291,7 @@ function focusMode(on) {
 $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'));
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !warning.open && !draft.open && !importer.open && !clearBox.open && !manual.open) {
-    if (picker.isOpen() || openPassages.length || embedded) {
+    if (picker.isOpen() || loadingAnchor || openPassages.length || embedded) {
       e.preventDefault();
       if (!window.SeeVerseBack()) send('back');
     } else focusMode(false);
@@ -321,7 +302,8 @@ window.SeeVerseBack = () => {
   else if (importer.open || clearBox.open || manual.open) invalidatePaste();
   else if (draft.open) draft.cancel();
   else if (warning.open) warning.close();
-  else if (openPassages.length) openPassages.at(-1).close(true);
+  else if (window.V25OverlayBack?.back()) return true;
+  else if (loadingAnchor) cancelOpening();
   else if (document.body.classList.contains('focus')) focusMode(false);
   else return false;
   return true;
@@ -355,8 +337,9 @@ async function loadBible() {
     return null;
   }
 }
-let bible = loadBible();
-// The popup renderer and inline mode share the same edition; only the popup is a preview.
+// The floating reader has its own shared USJ projection. Do not also
+// download the inline edition until the user actually selects that mode.
+let bible;
 async function setMode(inline) {
   if (switching || inline === !!inlineData) return;
   if (inline) {
@@ -364,14 +347,14 @@ async function setMode(inline) {
     const loading = setTimeout(() => notice('正在加载和合本…'), 350);
     $('copy-all').disabled = true;
     $('inline-mode').setAttribute('aria-busy','true');
-    const data = await bible;
+    const data = await (bible ??= loadBible());
     clearTimeout(loading);
     if ($('notice').textContent === '正在加载和合本…') $('notice').textContent = '';
     $('inline-mode').removeAttribute('aria-busy');
     switching = false;
     $('copy-all').disabled = !source.trim();
     if (!data) {
-      bible = loadBible();
+      bible = null;
       warn('经文尚未加载','仍保留浮窗模式，请检查网络后重新选择「行内」。');
       return;
     }
@@ -446,108 +429,6 @@ $('copy-all').onclick = async event => {
     warn('不支持复制全文','浏览器未能写入剪贴板。请检查剪贴板权限，或缩短原文后重试。');
   }
 };
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
-const rowId = row => row.ch + ':' + row.from;
-function verseNode(row, multi, cited) {
-  const span = element('span','');
-  span.dataset.verse = rowId(row);
-  span.toggleAttribute('data-cited',cited);
-  span.append(element('span',multi ? row.ch + ':' + row.number : row.number,'num'),'\u2060');
-  if (row.note) span.append(element('small','〔和合本脚注 · 有古卷加〕'));
-  span.append(element('span',row.text,'verse-body'));
-  return span;
-}
-function alignVerse(verses,row) {
-  const line = row.querySelector('.verse-body').getBoundingClientRect();
-  const padding = parseFloat(getComputedStyle(verses).fontSize)*.5;
-  verses.scrollTop += line.top - verses.getBoundingClientRect().top - padding;
-}
-
-// Grouped citations and inferred verse addresses benefit from surrounding
-// context. Keep explicit single references compact. Context never enters copy.
-function populate(verses,data,ref,rows) {
-  const inferred=ref.site&&rows.length&&ref.parts.every(({a,b})=>
-    a.ch===rows[0].ch&&b.ch===a.ch&&a.v!=null&&b.v!=null);
-  if (!ref.groupParts&&!inferred) {
-    const p = element('p','');
-    const multi = rows.some(r => r.ch !== rows[0].ch);
-    for (const row of rows) p.append(verseNode(row,multi,true));
-    verses.replaceChildren(p);
-    verses.scrollTop = 0;
-    return;
-  }
-  const cited = new Set(), chapters = new Set();
-  const marked=ref.groupParts ? verseRows(data,{book:ref.book,parts:ref.groupParts}) : rows;
-  for (const row of marked) {
-    cited.add(rowId(row));
-    chapters.add(row.ch);
-  }
-  const fragment = document.createDocumentFragment();
-  for (const ch of [...chapters].sort((a,b)=>a-b)) {
-    const p = element('p','');
-    fragment.append(element('h3','第 '+ch+(ref.book===18?' 篇':' 章')),p);
-    for (const row of verseRows(data,{book:ref.book,parts:[{a:{ch},b:{ch}}]}))
-      p.append(verseNode(row,false,cited.has(rowId(row))));
-  }
-  verses.replaceChildren(fragment);
-  const first = rows[0] && verses.querySelector('[data-verse="'+rowId(rows[0])+'"]');
-  if (first) alignVerse(verses,first);
-}
-
-// Keep the other button tappable after opening the first window. Wide
-// screens compare side by side; narrow screens stack or straddle the link.
-function arrangePassages() {
-  const active = openPassages.at(-1);
-  if (!active?.ref.groupParts) return;
-  const gap = 8, w = innerWidth, h = innerHeight;
-  const anchor = active.anchor.getBoundingClientRect();
-  let top = anchor.top, bottom = anchor.bottom;
-  for (const other of groupAnchors.get(active.ref.groupParts)) {
-    const box = other.getBoundingClientRect();
-    if (Math.abs(box.top-anchor.top) < 100) {
-      top = Math.min(top,box.top);
-      bottom = Math.max(bottom,box.bottom);
-    }
-  }
-  const wide = w >= 840 || (h < 480 && w >= 640);
-  const count = openPassages.length;
-  const cols = wide ? count : 1;
-  const width = Math.min(520,wide ? Math.floor((w-3*gap)/2) : w-2*gap);
-  const left = Math.max(gap,Math.min(w-gap*cols-width*cols,
-    (anchor.left+anchor.right-width*cols-gap*(cols-1))/2));
-  const up = Math.min(h-gap,Math.max(gap,top-gap));
-  const down = Math.max(gap,Math.min(h-gap,bottom+gap));
-  const split = !wide && count===2 && Math.min(up-gap,h-down-gap) >= 164;
-  const stack = split || wide ? 1 : count;
-  openPassages.forEach(({panel},i) => {
-    // Preserve the current reading anchor on a fold/rotation. This can be
-    // the other chapter, not the one that originally opened this window.
-    const verses = panel.querySelector('.verses');
-    let mark;
-    if (panel.open && panel.offsetWidth!==width) {
-      const y = verses.getBoundingClientRect().top + 2;
-      const rows = [...verses.querySelectorAll('[data-verse]')];
-      mark = rows.find(row=>row.hasAttribute('data-cited') &&
-        Math.abs(row.querySelector('.verse-body').getBoundingClientRect().top-y)<16)
-        || rows.find(row=>row.getBoundingClientRect().bottom>y);
-    }
-    const above = split ? i===0 : up > h-down;
-    const room = above ? up-gap : h-down-gap;
-    const height = Math.min(410,Math.max(90,Math.floor((room-gap*(stack-1))/stack)));
-    const y = (above ? up-height*stack-gap*(stack-1) : down) + (stack===1?0:i*(height+gap));
-    Object.assign(panel.style,{top:y+'px',left:(left+(wide?i*(width+gap):0))+'px',
-      width:width+'px',height:height+'px'});
-    if (mark) alignVerse(verses,mark);
-  });
-}
-window.addEventListener('resize',arrangePassages);
-
 // One decision affects one source occurrence only. Regenerate inline copy
 // coordinates, but keep the live article, its anchor and the open panel.
 function chooseSite(anchor,handle,owner,refresh) {
@@ -569,14 +450,23 @@ function chooseSite(anchor,handle,owner,refresh) {
     if(!result)return;
     const next={...result,start:old.start,end:old.end};
     const previous=picks.get(site.id);
+    const previousPick=()=>{if(previous)picks.set(site.id,previous);else picks.delete(site.id);};
     picks.set(site.id,place);
+    let parsed;
     if(inlineData){
-      const parsed=parseReader();
+      parsed=parseReader();
       if(parsed.error || parsed.records[index]?.ref.title!==next.title){
-        if(previous)picks.set(site.id,previous);else picks.delete(site.id);
+        previousPick();
         warn('未切换出处','此处无法行内展开，请切换到浮窗模式再试。');
         return;
       }
+    }
+    if(refresh&&!refresh(next)){
+      previousPick();
+      notice('没有找到完整经文，仍保留原出处');
+      return;
+    }
+    if(parsed){
       const tpl=document.createElement('template');
       tpl.innerHTML=parsed.html;
       const extra=tpl.content.querySelectorAll('button.ref')[index]?.nextElementSibling;
@@ -587,163 +477,123 @@ function chooseSite(anchor,handle,owner,refresh) {
       paper.scrollTop+=anchor.getBoundingClientRect().top-top;
     }else records[index].ref=next;
     attach(anchor,next,index);
-    if(refresh)refresh(next);else anchor.click();
+    if(!refresh)anchor.click();
   }}))focus();
 }
 
-function makePassage(panel,second) {
-  const controls = {};
-  for (const el of [panel,...panel.querySelectorAll('[id]')]) {
-    controls[el.id] = el;
-    if (second) el.id += '-second';
-  }
-  const {reference,copy,verses,retry} = controls;
-  const status = controls['passage-status'],label = controls['copy-label'];
-  panel.setAttribute('aria-labelledby',reference.id);
-  const view = {panel,open,close};
-  let quote = '', limitHint = '', feedbackTimer, version = 0;
-  function clearFeedback() {
-    clearTimeout(feedbackTimer);
-    copy.classList.remove('copied');
-    label.textContent = '复制';
-  }
-  function close(restore=false) {
-    if (!view.ref) return;
-    version++;
-    openPassages.splice(openPassages.indexOf(view),1);
-    const {anchor} = view;
-    anchor.setAttribute('aria-expanded','false');
-    view.ref = view.anchor = null;
-    if (panel.open) panel.close();
-    clearFeedback();
-    status.replaceChildren();
-    verses.replaceChildren();
-    reference.textContent = quote = limitHint = '';
-    copy.disabled = true;
-    panel.removeAttribute('style');
-    arrangePassages();
-    if (restore) (openPassages.at(-1)?.panel.querySelector('.passage-close') || anchor).focus({preventScroll:true});
-    if (!openPassages.length && !document.body.classList.contains('reading-down')) showTools(true);
-  }
-  copy.onclick = async () => {
-    if (!quote) return;
-    const ticket = version;
-    clearFeedback();
-    try {
-      await copyPlain(quote);
-      if (ticket !== version) return;
-      status.textContent = limitHint;
-      copy.classList.add('copied');
-      label.textContent = '已复制';
-      feedbackTimer = setTimeout(clearFeedback,1600);
-    } catch {
-      if (ticket !== version) return;
-      const field = document.createElement('textarea');
-      field.readOnly = true;
-      field.value = quote;
-      field.setAttribute('aria-label','手动复制经文和出处');
-      status.replaceChildren('浏览器未允许复制，请手动复制下方文字。',field);
-      field.focus();
-      field.select();
-    }
-  };
-  async function load() {
-    const ticket = ++version;
-    verses.textContent = '正在加载和合本…';
-    retry.hidden = true;
-    const data = await bible;
-    if (ticket !== version) return;
-    if (!data) {
-      verses.textContent = '经文暂未加载成功，请检查网络后重试。';
-      retry.hidden = false;
-      return;
-    }
-    const {ref} = view;
-    const {rows,count,truncated} = previewPassage(data,ref);
-    populate(verses,data,ref,rows);
-    quote = clipboardQuote(ref.book,rows);
-    copy.disabled = !quote;
-    if (truncated) {
-      limitHint = (ref.groupParts?'仅复制前 ':'仅展示并复制前 ') + count + ' 节' + (count < 10 ? '（下一组合节未拆分）' : '');
-      status.textContent = limitHint;
-    }
-  }
-  function refresh(ref) {
-    clearFeedback();
-    status.replaceChildren();
-    copy.disabled=true;
-    quote=limitHint='';
-    view.ref=ref;
-    renderLinks(ref,controls['read-in-book']);
-    panel.toggleAttribute('data-adjustable',!!ref.site);
-    if(ref.site){
-      let change=reference.querySelector('button');
-      if(!change){
-        change=element('button','','switch-location');
-        change.type='button';
-        change.setAttribute('aria-haspopup','dialog');
-        change.onclick=()=>chooseSite(view.anchor,change,panel,refresh);
-        reference.replaceChildren(change);
-      }
-      change.textContent=ref.title;
-      change.setAttribute('aria-label',ref.title+'，切换经文出处');
-    }else reference.textContent=ref.title;
-    load();
-  }
-  function open(ref,anchor) {
-    view.ref = ref;
-    view.anchor = anchor;
-    openPassages.push(view);
-    anchor.setAttribute('aria-expanded','true');
-    refresh(ref);
-    panel.toggleAttribute('data-group',!!ref.groupParts);
-    if (ref.groupParts) {
-      arrangePassages();
-      panel.show();
-    } else panel.showModal();
-  }
-  controls.close.onclick = () => close(true);
-  retry.onclick = () => { bible = loadBible(); load(); };
-  panel.addEventListener('close',()=>{ if (!panel.open) close(); });
-  panel.addEventListener('click', e => {
-    if (e.target !== panel) return;
-    const box = panel.getBoundingClientRect();
-    if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
-      close(true);
-  });
-  return view;
+// The exact same compare/ink/selection stack as the standalone Android
+// app, loaded once from a fixed local asset. A click never sends an address.
+const stage=$('slip-stage');
+const liveReaders=new Set();
+let desk, loading, loadingAnchor, loadingTimer;
+function loadDesk(){
+  if (loading) return loading;
+  loading=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='./web-bundle/slip.js?v=16f97d5b26ee7845';
+    script.onerror=()=>{script.remove();reject(new Error('slip'));};
+    script.onload=()=>{
+      try{
+        const api=window.SeeVerseSlip.create(stage,notice);
+        const address=window.SeeVerseAddress({codes,lengths,groupLinks:groupAnchors});
+        resolve(desk={...api,...address});
+      }catch(error){reject(error);}
+    };
+    document.head.append(script);
+  }).catch(error=>{loading=null;throw error;});
+  return loading;
 }
-
-const primary = $('passage'), twin = primary.cloneNode(true);
-const windows = [makePassage(primary,false),makePassage(twin,true)];
-primary.after(twin);
-function closePassages() {
+function cancelOpening(){
+  clearTimeout(loadingTimer);
+  loadingAnchor?.removeAttribute('aria-busy');
+  loadingAnchor=null;
+  if($('notice').textContent==='正在加载经文…')notice('');
+}
+function closeLoose(reason='outside'){
+  cancelOpening();
+  for(const view of [...openPassages])view.reader.close(reason);
+}
+function closePassages(){
+  cancelOpening();
   picker.close();
-  while (openPassages.length) openPassages.at(-1).close();
+  // Includes detached pins; never leave a previous article's text or
+  // retarget controls on a fresh document or in a BFCache snapshot.
+  for(const reader of [...liveReaders])reader.close('replace');
 }
-article.addEventListener('click', e => {
-  const ref = attached.get(e.target);
-  if (!ref) return;
+function reportLayer(){
+  if(embedded)send('layer',{open:!!liveReaders.size||warning.open});
+}
+function showReference(anchor,ref){
+  const {compare,scripture,resolve,origin}=desk;
+  const target=resolve(scripture,ref);
+  const marked=ref.groupParts?resolve(scripture,ref,ref.groupParts):target;
+  if(!target?.rows.length||!marked?.rows.length){notice('未找到完整经文，仍留在原文');return;}
+  if(openPassages.length===2)openPassages[0].reader.close('replace');
+  const view={anchor,group:ref.groupParts};
+  const success=compare.openPreview(target.rows,{
+    kind:'seeverse',portal:stage,focus:true,label:'引用经文',ariaLabel:'引用经文浮窗',
+    origin:origin(anchor,view.group,!!inlineData),highlightRows:marked.rows,
+    companion:openPassages.some(v=>v.reader===compare.preview),onLimit:notice,
+    onRetarget:ref.site?(handle,replace)=>chooseSite(anchor,handle,pending,next=>{
+      const updated=resolve(scripture,next);
+      if(!updated?.rows.length||!replace(updated.rows))return false;
+      if(updated.renumbered)notice('代上 22 章按纸本节号显示');
+      return true;
+    }):null,
+    onReader(reader){
+      view.reader=reader;
+      liveReaders.add(reader);
+      openPassages.push(view);
+      anchor.setAttribute('aria-expanded','true');
+      reportLayer();
+    },
+    onDispose(){liveReaders.delete(view.reader);reportLayer();},
+    onClose(reason,restore){
+      openPassages.splice(openPassages.indexOf(view),1);
+      anchor.setAttribute('aria-expanded','false');
+      if(restore&&anchor.isConnected)anchor.focus({preventScroll:true});
+      if(!openPassages.length&&!document.body.classList.contains('reading-down'))showTools(true);
+    }
+  });
+  if(success&&target.renumbered)notice('代上 22:1 对应纸本 21:31，22:2–19 对应纸本 22:1–18');
+}
+article.addEventListener('click',async ({target:anchor})=>{
+  const ref=attached.get(anchor);
+  if(!ref||switching||picker.isOpen())return;
   if(ref.unresolved){
-    closePassages();
-    chooseSite(e.target,e.target,pending);
+    closeLoose();
+    chooseSite(anchor,anchor,pending);
     return;
   }
-  const current = openPassages.find(view => view.ref===ref);
-  if (current) return current.close(true);
-  if (openPassages[0]?.ref.groupParts !== ref.groupParts) closePassages();
-  if (openPassages.length===windows.length) openPassages[0].close();
+  const current=openPassages.find(view=>view.anchor===anchor);
+  if(current)return current.reader.close('dismiss',true);
+  if(loadingAnchor===anchor)return cancelOpening();
+  if(!ref.groupParts||openPassages[0]?.group!==ref.groupParts)closeLoose('replace');
   clearTimeout(hideTimer);
-  windows.find(view=>!view.ref).open(ref,e.target);
+  if(!desk){
+    cancelOpening();
+    loadingAnchor=anchor;
+    anchor.setAttribute('aria-busy','true');
+    loadingTimer=setTimeout(()=>notice('正在加载经文…'),300);
+    try{await loadDesk();}
+    catch{
+      if(loadingAnchor===anchor){
+        cancelOpening();
+        notice('经文加载失败，原文已保留。请检查网络后再点一次出处。');
+      }
+      return;
+    }
+    if(loadingAnchor!==anchor)return;
+    cancelOpening();
+    if(!anchor.isConnected||attached.get(anchor)!==ref||document.hidden||!available()
+       ||importer.open||draft.open||clearBox.open||manual.open)return;
+  }
+  showReference(anchor,ref);
 });
-document.addEventListener('click',e=>{
-  if(e.composedPath().some(el=>el.id==='sv-context-picker'))return;
-  if (openPassages.length && !e.target.closest('.passage,article .ref,#warning')) closePassages();
-});
-if (embedded) {
-  const layers = new MutationObserver(()=>send('layer',{open:!!openPassages.length || warning.open}));
-  for (const modal of [primary,twin,warning]) layers.observe(modal,{attributes:true,attributeFilter:['open']});
-}
+document.addEventListener('pointerdown',event=>{
+  if(!event.target.closest('.compare-slip,.paper-selection-tools,article .ref,dialog'))closeLoose();
+},true);
+if(embedded)new MutationObserver(reportLayer).observe(warning,{attributes:true,attributeFilter:['open']});
 
 // Do not leave pending clipboard text in a hidden page or BFCache snapshot.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidatePaste();});

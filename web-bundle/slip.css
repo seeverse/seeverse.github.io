@@ -1,0 +1,721 @@
+/* Ink stays against the sheet and is not rasterized into a separate overlay. */
+/* Default book colour. A reading-theme preset can override both main surfaces. */
+:root{--paper-active-ink:#83372d;--print-active-ink:#bd1b12}
+/* Separate real cuts: the paper page scales down as a unit. Do not raise
+   the CSS weight of punctuation, numbers, slips or fallback glyphs. */
+
+
+.paper-ink-mark{pointer-events:none}
+/* Android draws verse runs on its own stroke layer. A chapter heading or
+   a host without this layer still needs a cue independent of the text ink. */
+:root{--selection-rule:#bc322a}
+:root:is([data-reading-theme=dim],[data-reading-theme=black]){--selection-rule:#ff9d93}
+.paper-ink-mark--selected [data-selection-dash]{stroke:var(--selection-rule)}
+#flow-reader [data-selected-chapter],
+.compare-slip[data-selecting] .compare-slip__chapter-title[data-selected-chapter]{
+  text-decoration:underline dashed var(--selection-rule) .1em;
+  text-underline-offset:.14em;text-decoration-skip-ink:none
+}
+@media(forced-colors:active){:root{--selection-rule:CanvasText}}
+.paper-ink-mark--saved>rect{fill:#f5d99a}
+.paper-ink-mark--selected>[data-selection-geometry]>rect{fill:none}
+.book :where(article) svg text[data-paper-emphasis=focus]{fill:var(--print-active-ink)!important;transition-property:none}
+.book :where(article) svg text[data-print-han][data-paper-emphasis=focus]{font-synthesis:none;font-weight:700}
+.book :where(article) svg text[data-print-han="PaperActiveSans"][data-paper-emphasis=focus]{font-family:BookSans,PaperActiveSans,sans-serif!important;font-weight:800}
+.book :where(article) svg text[data-print-han="BookKai"][data-paper-emphasis=focus]{font-weight:500}
+.book :where(article) svg text[data-role=body][data-paper-emphasis=focus]:not([data-print-han],[font-family^="PaperGlyph"],[font-family="PaperRares"]){
+  font-family:PaperActivePrint,SimSun,"Songti SC","Noto Serif CJK SC",PaperSerif,PaperRares,serif!important;
+  font-synthesis:none
+}
+.stage .book :where(article) svg text[data-role]{cursor:text;-webkit-touch-callout:none}
+.paper-selection-tools{
+  position:absolute;z-index:40;left:0;top:0;transform-origin:0 0;
+  display:flex;align-items:center;flex-wrap:wrap;gap:0;padding:1px 2px;
+  box-sizing:border-box;border:1px solid #9c907433;border-radius:12px;
+  background:linear-gradient(150deg,rgba(255,254,248,.83),rgba(248,242,226,.61) 66%,rgba(255,252,242,.77));
+  backdrop-filter:blur(3px) saturate(.95);-webkit-backdrop-filter:blur(3px) saturate(.95);
+  box-shadow:inset 0 1px 0 #ffffffb3,0 2px 9px #493f2818;
+  color:#544b3e;line-height:1;cursor:default;touch-action:manipulation;
+}
+.paper-selection-tools button{position:relative;display:grid;place-items:center;flex:1 0 auto;width:26px;height:28px;padding:0;border:0;
+  border-radius:8px;background:transparent;color:#625747}
+.paper-selection-tools button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.paper-selection-tools button[data-exit] svg{width:13px;height:13px}
+.paper-selection-tools button[data-highlight] svg{width:19px;height:19px}
+.paper-selection-tools [data-pen-glow]{stroke:#a16c17;stroke-width:2.2}
+.paper-selection-tools button:hover:not(:disabled),.paper-selection-tools button:focus-visible{color:#372d21;background:#b9a48222}
+.paper-selection-tools button[aria-pressed=true]{color:#71571c;background:#c8a43833}
+.paper-selection-tools button:before{content:"";position:absolute;inset:calc(-1 * var(--ink-hit-pad,0px)) 0}
+.paper-selection-tools button:disabled{opacity:.38}
+.paper-selection-tools button:focus-visible{outline-offset:-2px}
+.paper-selection-tools:is([data-compact],[data-docked],[data-floating]):not([data-search-open]){
+  width:max-content
+}
+.paper-selection-tools:is([data-compact],[data-docked],[data-floating]):not(:has(>.paper-copy-field.manual)){
+  flex-wrap:nowrap
+}
+.paper-selection-tools:is([data-compact],[data-docked],[data-floating])>button{flex:1 1 auto;min-width:0;transition-property:none}
+.paper-selection-tools[data-compact]>button{width:40px;height:44px}
+/* Main book and scripture windows share the same two-line action keys.
+   Restrict this to the toolbar itself, not its search form or engine picker. */
+.paper-selection-tools[role=toolbar]:not([data-search-open])>button:not([hidden]){
+  display:grid;grid-template-rows:16px 10px;justify-content:center;align-content:center;gap:1px;
+  color:var(--action-ink,#625747);font:500 10px/1 var(--ui,system-ui,sans-serif)
+}
+.paper-selection-tools[role=toolbar]:not([data-search-open])>button:not([hidden]) svg{max-height:16px}
+.paper-selection-tools[role=toolbar]:not([data-search-open])>button[data-memorize] svg{width:16px;height:16px}
+.paper-selection-tools[role=toolbar][data-compact]:not([data-search-open])>button:not([hidden]){
+  grid-template-rows:18px 11px;gap:3px;font-size:11px
+}
+.paper-selection-tools [data-action-caption]{pointer-events:none;white-space:nowrap;letter-spacing:0;color:inherit}
+.paper-selection-tools>button:hover:not(:disabled),.paper-selection-tools>button:focus-visible{--action-ink:#372d21}
+.paper-selection-tools>button[aria-pressed=true]{--action-ink:#71571c}
+.paper-selection-tools>button:disabled{--action-ink:#666}
+/* Split the available width evenly. A nonzero basis lets the full-width
+   manual-copy field break onto its own line, without collapsing any key. */
+.paper-selection-tools[data-verse-tools][data-compact]:not([data-search-open]){
+  width:357px /* 9 × 39px + padding and border; anchorBar limits this to the stage */
+}
+.paper-selection-tools[data-verse-tools][data-compact]:not([data-search-open])>button{
+  flex:1 1 1px;min-width:0;height:44px
+}
+.paper-selection-tools[data-verse-tools] .paper-copy-field{transition-property:none}
+/* Note citations deliberately allow wrapping in very small windows. Size the
+   nine actions equally first, so the Exit key is not orphaned at 360px. */
+#note-library .paper-selection-tools[data-verse-tools][data-floating]:not([data-search-open])>button{
+  flex:1 1 28px
+}
+.paper-verse-compare{
+  position:fixed;inset:auto;margin:0;box-sizing:border-box;
+  width:min(244px,100vw - 16px);max-height:min(360px,100dvh - 16px);
+  padding:5px;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;
+  border:1px solid #b6a183;border-radius:12px;background:#fff9ed;color:#483629;
+  box-shadow:0 5px 18px #402b1740;font:15px/1.4 var(--ui,system-ui,sans-serif)
+}
+.paper-verse-compare::backdrop{background:#39230e16;backdrop-filter:none}
+.paper-verse-compare button{
+  display:flex;width:100%;min-height:46px;padding:8px 10px;align-items:center;
+  justify-content:space-between;gap:8px;text-align:left;border-radius:7px;overflow-wrap:anywhere
+}
+.paper-verse-compare button:focus-visible{outline-offset:-2px}
+.paper-verse-compare button:active{background:#ebdec8}
+.paper-verse-compare small{font-size:12px;color:#805c3e;text-align:right}
+.paper-verse-compare button+button{border-top:1px solid #92765828}
+.paper-verse-compare .paper-verse-back{position:sticky;top:-5px;background:#f5ebd9;color:#854329}
+.paper-verse-compare [data-verse-link]::after{content:'↗';color:#926943}
+.paper-copy-field{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.paper-copy-field.manual{position:static;flex:1 1 100%;width:112px;min-width:0;height:55px;margin:3px;opacity:1;pointer-events:auto;font:11px/1.45 var(--serif,serif);user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+/* Ask in-place, at readable screen size even when the page is zoomed out. */
+.paper-selection-tools[data-search-open]{width:320px;padding:7px 8px;touch-action:manipulation}
+.paper-selection-tools[data-search-open]>button,.paper-selection-tools[data-search-open]>.paper-copy-field{display:none}
+.paper-selection-tools[data-question-popover]{position:fixed;display:block;z-index:2010;margin:0;max-width:calc(100vw - 16px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fff9ec;backdrop-filter:none;-webkit-backdrop-filter:none}
+.paper-search-form{width:100%;min-width:0;display:grid;gap:5px;font:13px/1.35 var(--ui,system-ui,sans-serif)}
+.paper-search-form label{display:grid;gap:3px;font-weight:600}
+.paper-search-form textarea{--ask-line:18px;--ask-pad:4px;box-sizing:border-box;min-width:0;width:100%;min-height:calc(2 * var(--ask-line) + 2 * var(--ask-pad) + 2px);max-height:calc(4 * var(--ask-line) + 2 * var(--ask-pad) + 2px);padding:var(--ask-pad) 6px;border:1px solid #85785d66;border-radius:5px;background:#fffdf7ed;color:#322819;font:14px/var(--ask-line) var(--serif,serif);resize:none;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+/* Keep a 16px editing font on touch WebKit without enlarging the painted field on focus. */
+@supports(-webkit-touch-callout:none){@media(pointer:coarse){.paper-search-form textarea{zoom:.875;font-size:16px;--ask-line:20.5px;--ask-pad:4.5px;padding-inline:7px}}}
+.paper-search-form small{font-size:11px;color:inherit}
+.paper-search-status:empty{display:none}
+.paper-search-form .paper-search-caution{font:12px/1.45 system-ui,sans-serif;color:#716957;border-top:1px solid #9b876537;padding-top:6px}
+.paper-search-actions{display:flex;justify-content:flex-end;gap:5px}
+.paper-search-actions button{display:block;flex:none;width:auto;height:auto;min-height:36px;padding:5px 12px;font:inherit}
+.paper-search-actions button:before{content:none}
+.paper-search-actions button[type=submit]{background:#b9a48230;color:#41331e}
+.paper-engine-split{display:inline-flex;align-items:stretch;border:1px solid #ae9b7652;border-radius:8px;background:#eee5d4}
+.paper-engine-split button[type=submit]{border-radius:7px 0 0 7px}
+.paper-engine-trigger{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #ac997859;border-radius:7px;background:#fcf8ee;color:#4c412e;font:inherit;padding:5px 12px;min-height:38px;cursor:pointer}
+.paper-engine-trigger::after{content:"";display:inline-block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.paper-engine-split .paper-engine-trigger{width:43px;border:0;border-left:1px solid #ae9b7652;border-radius:0 7px 7px 0;background:transparent}
+.paper-engine-menu{position:fixed;z-index:2147483000;box-sizing:border-box;width:154px;max-width:calc(100vw - 12px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px;border:1px solid #b4a68a;border-radius:10px;background:#fffaf0;color:#413928;box-shadow:0 5px 18px #392d212e;font:14px/1.35 system-ui,sans-serif}
+.paper-engine-menu button{display:flex;width:100%;min-height:40px;align-items:center;justify-content:space-between;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;padding:5px 9px;cursor:pointer}
+.paper-engine-menu button[aria-checked=true]{background:#eee5d3}
+.paper-engine-menu button[aria-checked=true]::after{content:"✓"}
+.paper-engine-menu button:focus-visible,.paper-engine-trigger:focus-visible{outline:2px solid #876942;outline-offset:-2px}
+@media(pointer:coarse){.paper-search-actions button{min-height:44px}.paper-engine-split .paper-engine-trigger{min-width:44px}}
+
+/* The phone's question card and its detached engine list use the same paper,
+   ink and ruled field as the directory. Keep the editable text at 16px. */
+html[data-phone-finder] :is(.paper-selection-tools[data-search-open],.paper-engine-menu){
+  color:#60472f;border:1px solid #a9916885;border-radius:6px;
+  background:linear-gradient(100deg,#e6d7b8,#faf2dc 9px,#f8f0de 77%,#efe3c9);
+  box-shadow:1px 3px 10px #49351b29
+}
+html[data-phone-finder] .paper-selection-tools[data-search-open]{padding:8px 10px}
+html[data-phone-finder] .paper-search-form{gap:5px;font:14px/1.35 var(--ui,sans-serif)}
+html[data-phone-finder] .paper-search-form label{gap:4px;font-weight:500}
+html[data-phone-finder] .paper-search-form textarea{
+  min-height:54px;max-height:96px;padding:5px 8px;font:16px/21px var(--serif,serif);
+  color:#49351f;background:#fffbf1;border:1px solid #aa916c85;border-radius:4px
+}
+html[data-phone-finder] .paper-search-form textarea:focus{outline:1px solid #917956;outline-offset:-1px}
+html[data-phone-finder] .paper-search-actions{align-items:center;gap:6px}
+html[data-phone-finder] .paper-search-actions button{
+  min-height:34px;padding:2px 10px;color:#69492e;font-size:14px;background:transparent;border-radius:4px
+}
+html[data-phone-finder] .paper-engine-split{border:1px solid #aa916c99;border-radius:4px;background:#fff9eb}
+html[data-phone-finder] .paper-engine-split .paper-engine-trigger{
+  display:grid;width:38px;padding:0;border-radius:0;border-left:1px solid #aa916c66
+}
+html[data-phone-finder] .paper-search-form .paper-search-caution{padding-top:4px;line-height:1.4;color:#765d43}
+html[data-phone-finder] .paper-engine-menu button{min-height:36px;color:#60472f;border-radius:3px}
+html[data-phone-finder] .paper-engine-menu button[aria-checked=true]{background:#ddcaa766;color:#893d2b}
+@media(prefers-reduced-transparency:reduce){.paper-selection-tools{background:#fbf4df;backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media(forced-colors:active){
+  .paper-selection-tools>button:not(:disabled){--action-ink:ButtonText}
+  .paper-selection-tools>button:disabled{--action-ink:GrayText}
+  .paper-ink-mark--saved>rect{fill:Highlight}
+  .paper-ink-mark [data-ink-art]{display:none}
+  .book :where(article) svg text[data-paper-emphasis=focus]{fill:LinkText!important}
+  .paper-selection-tools{background:Canvas;color:CanvasText;border-color:CanvasText}.paper-selection-tools button{color:ButtonText}.paper-selection-tools [data-pen-glow]{stroke:currentColor}
+}
+
+.compare-slip,#verse-finder,#vf-tab,#v25-citation-choice{
+  /* Same laid-paper material and muted cinnabar as the book-edge index.
+     Keep an opaque paper backing: decoration must not ghost through text. */
+  --slip-paper:linear-gradient(90deg,#87602d26,transparent 17px,transparent calc(100% - 5px),#79502716),
+    linear-gradient(112deg,#fffcf1,#f8f0de 56%,#efe2c6);
+  --slip-edge:#94734899;
+  --slip-hairline:#8c3c302a;
+  --slip-rule:linear-gradient(90deg,#ad8a5433,#914d3a66 48%,#ad8a5429);
+  --slip-shadow:0 5px 16px #25190729,0 1px 3px #281a0c36,inset 0 0 0 1px #fffbedaa;
+  --slip-ink:#392d22;
+  --slip-red:#834637;
+  --slip-citation-ink:#8a312b;
+  --slip-keyword-ink:#652520;
+  --slip-tab-paper:rgba(244,232,205,.76);
+}
+.slip-arrival{
+  position:fixed;left:0;top:0;transform-origin:0 0;pointer-events:none;
+  box-sizing:border-box;border:1px solid #94734899;border-top-width:3px;
+  background:var(--read-bg,#f7edda);
+}
+.compare-slip{
+  position:fixed;z-index:46;transition:none!important;
+  box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr);
+  color:#29251f;background:var(--slip-paper);
+  border:1px solid var(--slip-edge);border-radius:1px;box-shadow:var(--slip-shadow);
+  font:15px/1.62 var(--serif,"Songti SC",SimSun,serif);overflow:hidden;
+}
+#verse-finder{background:var(--slip-paper);border:1px solid var(--slip-edge);border-radius:1px;box-shadow:var(--slip-shadow)}
+#verse-finder .vf-foot{background:transparent;border-top-color:var(--slip-hairline)}
+#vf-tab{background:var(--slip-tab-paper);border:1px solid var(--slip-edge);border-radius:1px 4px 4px 1px;color:var(--slip-ink);box-shadow:0 2px 5px #291b1025}
+#vf-tab:hover,#vf-tab:focus-visible{background:rgba(250,241,218,.83)}
+.compare-slip::before,.compare-slip::after,#verse-finder::before{content:"";position:absolute;pointer-events:none}
+.compare-slip::before,#verse-finder::before{inset:4px;border:1px solid var(--slip-hairline)}
+.compare-slip::after{left:8px;top:10px;bottom:9px;width:1px;background:linear-gradient(transparent,#a67d4748 12%,#88483e70 48%,#a67d4748 87%,transparent)}
+.compare-slip[hidden]{display:none}
+.compare-slip [hidden]{display:none!important}
+#book-volume .paper > .v25-footnote-target{cursor:pointer}
+#v25-compare-layer{position:fixed;inset:0;z-index:46;pointer-events:none}
+#v25-compare-layer .compare-slip{pointer-events:auto;z-index:var(--slip-priority,1)}
+#v25-search-windows{position:fixed;inset:0;z-index:49;pointer-events:none}
+#v25-search-windows .compare-slip{pointer-events:auto;z-index:var(--slip-priority,1)}
+#v25-compare-tabs{
+  position:fixed;top:max(9px,env(safe-area-inset-top));left:max(9px,env(safe-area-inset-left));
+  z-index:50;display:flex;flex-wrap:wrap;gap:4px;max-width:min(48vw,calc(100vw - 18px));pointer-events:none;
+  max-height:min(29vh,180px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain
+}
+#v25-compare-tabs .compare-slip[data-collapsed]{position:relative;inset:auto!important;pointer-events:auto}
+.compare-slip[data-role=preview]{z-index:49}
+.compare-slip[data-kind=note-pick]{grid-template-rows:auto minmax(0,1fr) auto;font-size:13px}
+.compare-slip[data-kind=note-pick] .compare-slip__head{min-height:34px}
+.compare-slip[data-kind=note-pick] .compare-slip__scroll{-webkit-user-select:none;user-select:none;touch-action:pan-y}
+.compare-slip[data-kind=note-pick] .compare-slip__paragraph{font-size:13px;line-height:1.55}
+.compare-slip[data-kind=note-pick] .compare-slip__verse{cursor:pointer;-webkit-touch-callout:none}
+.compare-slip[data-kind=note-pick] .compare-slip__verse[aria-disabled=true]{cursor:default}
+.compare-slip[data-kind=note-pick] .compare-slip__verse:focus-visible{outline:1px solid #89694d}
+.study-chapter-pick{min-height:26px;padding:0 9px 0 2px;border:0;border-radius:4px;color:inherit;font:inherit;
+  text-decoration:underline dotted;text-decoration-color:#ad8e6b;text-underline-offset:.21em;touch-action:pan-y}
+.study-chapter-pick[aria-disabled=true]{opacity:.66;cursor:default;text-decoration:none}
+.study-chapter-pick[aria-pressed=true]{background:#eadcc4;color:var(--paper-active-ink,#8e4235);text-decoration-style:solid}
+@media(pointer:coarse){.study-chapter-pick{min-height:32px}}
+.compare-slip__note-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:2px 33px 3px 14px;border-top:1px solid var(--slip-hairline);color:#725b47;font:11px/1.35 var(--ui,sans-serif)}
+.compare-slip__note-footer [data-error]{color:#8e342a}
+.compare-slip__note-confirm{min-height:26px;padding:2px 10px;border:1px solid #7c624063;border-radius:4px;color:#62452d;background:#efe3c9;font:600 12px/1.25 var(--ui,sans-serif)}
+.compare-slip__note-confirm:disabled{opacity:.44}
+@media(pointer:coarse){.compare-slip__note-confirm{min-height:38px}}
+/* The active navigation tools take priority if paper slips overlap. */
+body:has(.compare-slip:not([hidden])) #verse-finder:not([hidden]){z-index:48}
+.paper-immersive body:has(.compare-slip:not([hidden])) #reading-history{z-index:47}
+.paper-immersive .gesture-feedback{z-index:51}
+#v25-compare-limit{
+  position:fixed;z-index:51;left:50%;bottom:calc(var(--rh-foot,46px) + 9px);transform:translateX(-50%);
+  box-sizing:border-box;width:max-content;max-width:calc(100% - 24px);pointer-events:none;
+  color:#624b35;text-align:center;font:12px/1.5 var(--serif,serif)
+}
+#v25-compare-limit:not(:empty){
+  padding:6px 10px;border:1px solid #957a5233;border-radius:5px;background:#fcf3e4f5
+}
+.compare-slip[data-collapsed]{
+  width:max-content!important;max-width:min(160px,calc(100vw - 16px));height:auto!important;grid-template-rows:auto;
+  background:var(--slip-tab-paper);box-shadow:0 2px 5px #291b1025;
+}
+.compare-slip[data-collapsed]:hover{background:rgba(250,241,218,.83)}
+.compare-slip[data-collapsed]::after,.compare-slip[data-collapsed] .compare-slip__head::after,
+.compare-slip[data-collapsed] :is(.compare-slip__scroll,.compare-slip__action,.compare-slip__resize){display:none}
+.compare-slip[data-collapsed]::before{inset:2px}
+.compare-slip__head{position:relative;display:flex;align-items:stretch;gap:3px;min-height:38px;padding:0 8px 0 0}
+.compare-slip__head::after{content:"";position:absolute;bottom:0;left:14px;right:12px;height:1px;background:var(--slip-rule);pointer-events:none}
+/* Match the text gutter, not the space left by a particular set of tools.
+   The entire header remains the drag target, without a separate grip. */
+.compare-slip__title{flex:1 1 auto;min-width:0;text-align:left;color:inherit;padding:4px 9px 4px 17px;position:relative;cursor:grab;touch-action:none;user-select:none}
+.compare-slip[data-reading-preview] .compare-slip__title{padding-left:16px}
+.compare-slip[data-kind=study] .compare-slip__title{padding-left:17px}
+.compare-slip:not([data-collapsed]) .compare-slip__head{
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+/* A disabled size key must still be a handle at the ends of the scale. */
+.compare-slip .compare-slip__head button:disabled{pointer-events:none}
+.compare-slip[data-adjust=move] .compare-slip__head,
+.compare-slip[data-adjust=move] .compare-slip__head button{cursor:grabbing}
+.compare-slip__title strong{display:flex;align-items:baseline;gap:.42em;white-space:nowrap;overflow:hidden;font:600 14px/1.25 "SimSun","Songti SC",PaperSerif,serif;letter-spacing:.035em;color:var(--slip-ink)}
+.compare-slip__book{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.compare-slip__address{flex:none;font:600 .94em/1 Georgia,"Times New Roman",serif;font-variant-numeric:tabular-nums;color:var(--slip-red);letter-spacing:0}
+.compare-slip__icon{align-self:center;width:33px;min-height:34px;font:18px/1 Georgia,"Times New Roman",serif;touch-action:manipulation}
+.compare-slip__icon,.compare-slip__action,.compare-slip .slip-type button{color:#684b32}
+[data-reading-theme] .compare-slip .slip-type button{color:var(--read-ink)}
+.compare-slip__tools{display:flex;align-items:center;gap:1px;flex:none}
+.compare-slip[data-collapsed] .compare-slip__head{min-height:28px;gap:1px;padding-right:2px}
+.compare-slip[data-collapsed] .compare-slip__title{padding:2px 4px 2px 11px;cursor:pointer}
+/* The tab opens downward. A plus reads as creating a new comparison. */
+.compare-slip[data-collapsed] .compare-slip__minimize::after{
+  content:"";display:inline-block;width:6px;height:6px;transform:translateY(-2px) rotate(45deg);
+  border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor
+}
+.compare-slip[data-collapsed] .compare-slip__title strong{font-size:12px}
+.compare-slip[data-collapsed] .compare-slip__icon{width:24px;min-height:27px;font-size:14px;padding:0}
+.compare-slip button:focus-visible,.compare-slip__scroll:focus-visible{outline:2px solid #9c6a35;outline-offset:-2px}
+.compare-slip__icon:hover{color:var(--slip-red);background:#a4774020}
+#v25-citation-choice{
+  position:fixed;z-index:49;box-sizing:border-box;display:flex;align-items:center;width:max-content;max-width:min(310px,calc(100vw - 16px));
+  padding:2px 5px;gap:2px;background:var(--slip-paper);border:1px solid var(--slip-edge);border-radius:1px;box-shadow:var(--slip-shadow);
+  overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#a58a5a66 transparent;
+}
+#v25-citation-choice[hidden]{display:none}
+#v25-citation-choice button{flex:none;min-height:30px;padding:3px 8px;color:var(--slip-ink);background:transparent;font:13px/1.2 var(--serif,serif);white-space:nowrap}
+#v25-citation-choice button+button{border-left:1px solid var(--slip-hairline)}
+#v25-citation-choice button:hover,#v25-citation-choice button:focus-visible{color:var(--slip-red);background:#a4774020}
+.compare-slip__scroll{
+  grid-row:2;position:relative;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;touch-action:pan-y;user-select:text;
+  scrollbar-width:thin;scrollbar-color:#a58a5aaa transparent;padding:8px 12px 16px 13px;-webkit-text-size-adjust:none;text-size-adjust:none
+}
+/* Match the released paper body's font order and ink. The shared window
+   sets a layout zoom, not a transform on the text or a rendered snapshot. */
+.compare-slip__paragraph{margin:0 4px;line-height:1.6;font-family:PaperSerif,SimSun,"Songti SC","Noto Serif CJK SC",PaperRares,serif}
+/* These two mobile previews live inside <dialog>. Do not inherit the
+   settings dialog's 12px grey paragraph rule on wider screens. */
+/* Keep the same text insets when the compact breakpoint flips, so the
+   first line does not wrap a second time after restoring the verse. */
+.compare-slip[data-reading-preview] .compare-slip__scroll{font-size:15px;padding:8px 10px 16px 12px}
+.compare-slip[data-reading-preview] .compare-slip__paragraph{
+  font-size:18px;line-height:1.65;color:var(--slip-ink)
+}
+.compare-slip__paragraph+.compare-slip__paragraph{margin-top:.5em}
+.compare-slip__chapter-title{margin:7px 4px 5px;font:600 1em/1.3 var(--serif,serif);color:#694b2f}
+.compare-slip__chunk+.compare-slip__chunk{margin-top:12px;padding-top:4px;border-top:1px solid #bfa78580}
+.compare-slip__section-title{margin:7px 4px 3px;font:600 .92em/1.4 var(--serif,serif);color:#725339}
+/* Cited verses regain their own cue on exit. Never recolour a selected verse. */
+.compare-slip__verse[data-cited]:where(:not([data-selected-verse])){color:var(--slip-citation-ink)}
+.compare-slip__verse mark,#vf-list mark{
+  background:transparent;color:var(--slip-keyword-ink);
+  text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.16em
+}
+.compare-slip__ref{font:600 .66em/0 var(--ui,system-ui,sans-serif);color:#66472d;margin-right:.32em;vertical-align:super;white-space:nowrap}
+.compare-slip__verse[data-cited]:where(:not([data-selected-verse])) .compare-slip__ref{color:inherit}
+/* Active Han ink uses the shared book face without rewrapping. A saved
+   highlight takes precedence over a wash; only selection mounts the tools. */
+.compare-slip__verse,.compare-slip__chapter-title{transition-property:none}
+.compare-slip__verse[data-saved-verse]{background:var(--book-mark,#f5d99a);border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.study-notes__verse[data-selected-verse]{color:var(--paper-active-ink)}
+.compare-slip__verse[data-focused-verse]{
+  color:var(--print-active-ink,var(--paper-active-ink));
+  font-family:PaperActivePrint,PaperSerif,SimSun,"Songti SC","Noto Serif CJK SC",PaperRares,serif;
+  font-synthesis:none;-webkit-box-decoration-break:clone;box-decoration-break:clone
+}
+.compare-slip__verse[data-focused-verse] :is(mark,.compare-slip__ref){color:inherit}
+.compare-slip__verse[data-selected-verse] mark{color:inherit;text-decoration:none}
+.study-notes__verse[data-selected-verse]{
+  font-family:PaperActiveSerif,PaperSerif,SimSun,"Songti SC","Noto Serif CJK SC",PaperRares,serif;
+  font-synthesis:none
+}
+/* Hosts without the active print face thicken the original glyphs.
+   Keep the baseline font: replacing it here would rewrap the quotation. */
+:root[data-ink-stroke] .compare-slip__verse[data-focused-verse],
+:root[data-ink-stroke] .study-notes__verse[data-selected-verse]{font-family:inherit}
+:root[data-ink-stroke] :is(.compare-slip__verse[data-focused-verse],.study-notes__verse[data-selected-verse]){
+  color:var(--paper-active-ink);-webkit-text-stroke:.09em currentColor;paint-order:stroke fill
+}
+:root[data-ink-stroke] .compare-slip__verse[data-focused-verse] :is(.compare-slip__ref,mark),
+:root[data-ink-stroke] .study-notes__verse[data-selected-verse] .compare-slip__ref{-webkit-text-stroke:0}
+.compare-slip__scroll[data-verse-picking] .compare-slip__verse{-webkit-touch-callout:none}
+.compare-slip[data-selecting]{grid-template-rows:auto auto minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+.compare-slip[data-selecting] .compare-slip__scroll{grid-row:3;user-select:none}
+.compare-slip .paper-selection-tools[data-floating]{
+  position:relative;inset:auto;grid-row:2;justify-self:start;align-self:start;z-index:2;
+  max-width:calc(100% - 20px);margin:2px 10px;border-radius:6px;background:#fcf4e2;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.compare-slip .paper-selection-tools[data-floating][data-search-open]{
+  position:absolute;inset:40px 10px auto;width:auto;max-width:none;max-height:calc(100% - 48px);
+  justify-self:stretch;overflow:auto
+}
+.compare-slip__manual{position:absolute;z-index:4;inset:auto 10px 42px;display:flex}
+.compare-slip__manual:empty{display:none}
+.compare-slip__manual .paper-copy-field.manual{box-sizing:border-box;width:100%;margin:0;font-size:14px}
+.compare-slip__copy-status,.compare-selection-status{
+  position:absolute;z-index:3;right:12px;bottom:10px;max-width:calc(100% - 24px);pointer-events:none;
+  padding:5px 8px;border:1px solid #9e7b5255;background:#fcf1d8;color:#5c422a;
+  font:12px/1.4 var(--serif,serif)
+}
+.compare-slip__copy-status:empty,.compare-selection-status:empty{display:none}
+@media(pointer:coarse){
+  .compare-slip__scroll[data-verse-picking]{user-select:none;-webkit-user-select:none}
+  .paper-selection-tools[data-floating]>button{width:31px;height:34px}
+}
+.compare-slip__message{margin:6px 4px;color:#735c43}
+.compare-slip__action{display:inline-grid;place-items:center;flex:none;width:29px;height:32px;margin:0;padding:0;border:0;background:none;border-radius:3px;touch-action:manipulation}
+.compare-slip__action svg,:is(.compare-slip,#verse-finder) .slip-type button svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.compare-slip__action:hover:not(:disabled):not([data-action=pin]){color:var(--slip-red);background:#a4774020}
+/* Pin state belongs to the glyph, not a pressed button surface. */
+.compare-slip__action[data-action=pin]{-webkit-tap-highlight-color:transparent}
+.compare-slip__action[data-action=pin][aria-pressed=true] svg{fill:currentColor}
+/* A near miss must hit the same button before an outside pointerdown
+   dismisses a preview. Keep the scrollport clipped, not the grip. */
+.compare-slip:not([data-collapsed]){overflow:visible}
+@supports (overflow-clip-margin:23px){
+  .compare-slip:not([data-collapsed]){overflow:clip;overflow-clip-margin:var(--slip-grip-outset,23px)}
+}
+.compare-slip__resize{position:absolute;z-index:2;bottom:0;right:0;width:28px;height:28px;cursor:nwse-resize;touch-action:none;color:#795f43}
+.compare-slip__resize::before{
+  content:"";position:absolute;inset:0 calc(-1 * var(--slip-grip-outset,23px)) calc(-1 * var(--slip-grip-outset,23px)) 0
+}
+.compare-slip__resize::after{content:"";position:absolute;right:0;bottom:0;width:16px;height:16px;background:linear-gradient(135deg,#fff5d8 0,#f1e1b9 46%,#a38655 50%,#cfb58b 53%,#b79a6e);clip-path:polygon(100% 0,0 100%,100% 100%);pointer-events:none}
+.compare-slip__resize:hover::after{filter:brightness(1.06)}
+.paper-selection-tools[hidden]{display:none}
+.paper-selection-tools[data-docked]{background:#fbf2ddf2}
+/* The legacy reduced-motion rule assigns a non-zero transition even
+   to previously static text. Do not measure interpolated padding/type
+   while reflowing the reading window or the docked selection strip. */
+@media(prefers-reduced-motion:reduce){
+  .compare-slip[data-kind=search],.compare-slip[data-kind=search] *,
+  .paper-selection-tools[data-docked]{transition-duration:0s!important}
+}
+@media(max-width:639px){
+  #v25-compare-tabs{max-width:calc(100vw - 18px)}
+  .compare-slip{font-size:14px}
+  .compare-slip__head{min-height:34px;padding-right:4px}.compare-slip__title strong{font-size:13px}
+  .compare-slip__title{padding-left:15px;padding-right:4px}
+  .compare-slip__icon{width:30px;min-height:33px}
+  .compare-slip__scroll{padding:5px 8px 16px 11px}.compare-slip__action{width:32px;height:33px}
+  .compare-slip__paragraph{font-size:15px}
+  .compare-slip[data-collapsed] .compare-slip__icon{width:28px;min-height:30px}
+  #v25-citation-choice button{min-height:36px}
+}
+@media(max-width:639px),(any-pointer:coarse){
+  .compare-slip__resize{width:31px;height:31px}
+}
+.compare-slip:not([data-collapsed]) .compare-slip__head:has([data-quote-copy]){container-type:inline-size}
+@container (max-width:255px){
+  .compare-slip__head:has([data-quote-copy]) .compare-slip__title{padding-right:2px}
+  .compare-slip__head:has([data-quote-copy]) .compare-slip__tools button{width:27px}
+  .compare-slip__head:has([data-quote-copy]) strong{gap:.24em;font-size:12px}
+}
+@media(prefers-reduced-transparency:reduce){.compare-slip[data-collapsed],#vf-tab{background:#f4e8cd}}
+@media(forced-colors:active){
+  .compare-slip,#verse-finder,#vf-tab,#v25-citation-choice{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}
+  .compare-slip::before,.compare-slip::after,#verse-finder::before{display:none}
+  .compare-slip__title strong,.compare-slip__address{color:CanvasText}
+  .compare-slip__resize::after{background:CanvasText}
+  .compare-slip__verse[data-cited]:where(:not([data-selected-verse])){color:LinkText;text-decoration:underline dotted}
+  .compare-slip__verse mark,#vf-list mark{forced-color-adjust:none;background:transparent;color:LinkText}
+  .compare-slip__verse[data-focused-verse]:not([data-saved-verse]){color:LinkText}
+  .compare-slip__verse[data-saved-verse]{forced-color-adjust:none;background:Highlight;color:HighlightText}
+  .compare-slip__verse[data-saved-verse][data-focused-verse]{color:HighlightText}
+  .compare-slip__verse[data-saved-verse] mark{color:HighlightText}
+}
+@media print{.compare-slip,#v25-citation-choice{display:none!important}}
+
+/* Floating readers fold into a named edge tab, independent of book zoom. */
+.desk-flight{
+  position:fixed;inset:0 auto auto 0;z-index:2147483000;pointer-events:none;
+  box-sizing:border-box;padding:6px 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  border:1px solid #98764e85;border-radius:3px;box-shadow:0 4px 14px #2d1d1326;
+  font:600 13px/18px var(--serif,serif);contain:strict
+}
+#v25-compare-tabs{top:max(9px,env(safe-area-inset-top),var(--paper-android-top-overlay,0px))}
+html[data-phone-finder] body:has(#seeverse-return:not([hidden])) #v25-compare-tabs{
+  top:calc(max(12px,env(safe-area-inset-top),var(--paper-android-top-overlay,0px)) + 46px)
+}
+
+/* The tiny hit preview has both Back and Close (both return to the list).
+   Keep the always-visible dismiss control and the full reference. */
+@container (max-width:265px){
+  #v25-search-windows .compare-slip__head [data-action=back]{display:none}
+}
+
+.desk-flight span{display:block;white-space:normal;padding-top:5px;border-top:1px solid #9f704035;margin-top:5px;font-weight:400}
+@container (min-width:240px) and (max-width:302px){
+  .compare-slip .compare-slip__head .compare-slip__tools{gap:0}
+  .compare-slip .compare-slip__head .slip-type button{width:25px}
+  .compare-slip .compare-slip__head .compare-slip__title strong{gap:.22em;letter-spacing:normal}
+}
+
+/* Keep the two actions beside the title, never over it or over the text.
+   The finder inherits its own toolbar ink. */
+.compare-slip:not([data-collapsed]) .compare-slip__head{container-type:inline-size}
+.compare-slip .compare-slip__head,.compare-slip .compare-slip__head *{transition-property:none}
+.slip-type{display:flex;flex:none;align-items:stretch;position:relative}
+.compare-slip[data-collapsed] .slip-type{display:none}
+.compare-slip .slip-type button,#verse-finder .slip-type button{
+  width:32px;padding:0;margin:0;border:0;background:transparent;
+  display:inline-grid;place-items:center;touch-action:manipulation
+}
+#verse-finder .slip-type button{width:36px;color:inherit}
+.slip-type button:disabled{opacity:.35}
+.slip-type button:enabled:active{background:var(--read-tint,#893a2215)}
+/* Search adds Back and often Pin as well. Keep a separate left-aligned
+   line for the reference whenever the two parts will not fit together. */
+@container (max-width:380px){
+  #v25-search-windows .compare-slip__tools{gap:0}
+  #v25-search-windows .compare-slip__tools button{width:28px}
+  #v25-search-windows .compare-slip__title{padding-right:0}
+  html[data-phone-finder] #v25-search-windows .compare-slip__title strong{font-size:13px;gap:.2em}
+  .compare-slip .compare-slip__head:has([data-quote-copy]) .compare-slip__title{padding-block:1px}
+  .compare-slip__head:has([data-quote-copy]) .compare-slip__title strong{
+    flex-wrap:wrap;row-gap:0;line-height:1.12
+  }
+  .compare-slip__head:has([data-quote-copy]) .compare-slip__book{flex:none}
+}
+@container (max-width:302px){
+  .compare-slip__head .compare-slip__title{padding-right:1px}
+  .compare-slip .compare-slip__head :is(.compare-slip__tools,.slip-type) button{width:28px}
+  #v25-search-windows .compare-slip__head :is(.compare-slip__tools,.slip-type) button{width:24px;min-width:0}
+}
+/* At phone width, let a long reference (e.g. 诗 119:105) wrap at the
+   book boundary inside the existing title, never behind an action. */
+@container (max-width:272px){
+  .compare-slip .compare-slip__head .compare-slip__tools button{width:26px}
+  .compare-slip__head .compare-slip__address{font:600 11px/1 "Times New Roman",serif}
+}
+@container (max-width:239px){
+  .compare-slip .compare-slip__head :is(.compare-slip__tools,.slip-type) button{width:23px}
+  .compare-slip__head .slip-type{margin-inline:-3px}
+  .compare-slip__head .compare-slip__tools{margin-right:-4px;gap:0}
+  .compare-slip__head .compare-slip__address{letter-spacing:-.04em}
+  .compare-slip .compare-slip__head:has([data-quote-copy]) .compare-slip__title{padding-right:0}
+  .compare-slip__head .compare-slip__title strong,
+  html[data-phone-finder] #v25-search-windows .compare-slip__title strong{font-size:12px}
+  #v25-search-windows .compare-slip__head :is(.compare-slip__tools,.slip-type) button{min-width:0;width:23px}
+}
+@media(min-width:640px){
+  @container (max-width:239px){
+    .compare-slip__head .compare-slip__tools{margin-right:-8px}
+  }
+}
+/* A wide desk can show a slip at .88 scale. Keep even a newly reopened
+   copy/jump target wide enough before the first container measurement. */
+@media(min-width:800px){
+  .compare-slip:is([data-slip-scale^="0."],:not([data-slip-scale])):not([data-collapsed]) .compare-slip__head button:not(.compare-slip__title){min-width:27px}
+}
+.compare-slip[data-slip-font] :is(.compare-slip__paragraph,.compare-slip__chapter-title,.compare-slip__section-title),
+#verse-finder[data-slip-font] :is(.vf-hit>span,.compare-slip__paragraph){font-size:var(--slip-font)!important;overflow-wrap:anywhere}
+:is(.compare-slip,#verse-finder)[data-slip-font] :is(.compare-slip__paragraph,.compare-slip__chapter-title,.compare-slip__section-title,
+  .vf-hit>span,.study-qa__list summary,.study-qa__answer p,.study-notes__field,.study-notes__text,.study-notes__view-text){transition-property:none}
+
+/* Only the opted-in slip's prose scales. Keep its frame, controls and note
+   metadata at their original size. The tag mirror measures the textarea. */
+.compare-slip[data-slip-font] :is(
+  .study-qa__list summary,
+  .study-qa__answer p,
+  .study-notes__text,
+  .study-notes__view-text,
+  .study-notes__related-note p,
+  .study-notes__field
+){
+  font-size:var(--slip-font)
+}
+
+/* No ink participates in hit testing, intrinsic widths, copying or active tool measurements. */
+:root{--v25-locate:#bc322a;--v25-recall:#245e98}
+:root:is([data-reading-theme=dim],[data-reading-theme=black]){--v25-locate:#ff9d93;--v25-recall:#9acbff}
+svg[data-flow-strokes]{position:absolute;display:block;overflow:visible;pointer-events:none;user-select:none;margin:0;padding:0;touch-action:auto}
+[data-card-wave]{fill:var(--v25-recall);stroke:none}
+[data-search-line],[data-selection-dash]{stroke:var(--v25-locate)}
+.paper svg .vf-word-layer,.paper svg .vf-word-layer rect{display:none}
+#stage .paper svg[data-pdf] text.vf-found:not([data-paper-emphasis=focus]){fill:var(--read-ink,#302c26)!important}
+#stage .paper-ink-mark--saved>rect{opacity:0}
+#stage .paper-ink-mark--saved>[data-live-gold]{fill:var(--book-mark,#f5d99a);fill-opacity:.91}
+:root[data-no-gold] #stage .paper-ink-mark--saved{visibility:hidden}
+:root[data-no-gold] :is(.ft-verse,.compare-slip__verse)[data-saved-verse]{background:none!important}
+:root .compare-slip:is([data-kind=search],[data-kind=seeverse]) .compare-slip__verse[data-cited]:not([data-focused-verse]){color:var(--read-ink,#302c26)}
+:root .compare-slip[data-kind=search] .compare-slip__verse mark{background:none;color:inherit;text-decoration:none}
+#vf-list mark,#vf-context .vf-context__verse[data-current]{background:none;text-decoration:underline var(--v25-locate) .105em;text-underline-offset:.12em;text-decoration-skip-ink:none}
+@media(forced-colors:active){[data-card-wave]{fill:LinkText}[data-search-line],[data-selection-dash]{stroke:CanvasText}}
+
+/* V25 surfaces. The paper edition deliberately has no attribute: keep the
+   press colours, dimensions, ink and hit boxes of the original unchanged. */
+:root{
+  --pick-red:#bd1b12;--pick-wine:#6d0a22;--pick-wash:rgb(215 39 36 / .125);
+  --pick-shadow:.010em .019em .013em rgb(87 12 8 / .32);--pick-line:rgb(185 27 19 / .78);
+  --marker-mint:#cbe8d5;--marker-sky:#d0e6fa;
+  --read-bg:#fffbf2;--read-ink:#352b24;--read-muted:#795e47;--read-accent:#903e2c;
+  --read-bar:#f9f2e4;--read-line:#87654744;--read-tint:#9b683115;--read-field:#fffdf8;
+  --read-active:#83372d;--read-link:#22628b;--read-highlight:#f5d99a
+}
+:root[data-reading-theme=white]{
+  color-scheme:light;
+  --read-bg:#ffffff;--read-ink:#292526;--read-muted:#6d605d;--read-accent:#8d392b;
+  --read-bar:#faf9f8;--read-line:#dcd6d3;--read-tint:#f3eae7;--read-field:#fff;
+  --read-active:#8f3424;--read-link:#205981;--read-highlight:#fbe3a9;
+  --rt-desk:#e7e6e4;--rt-stack:#d5cebf;--rt-stroke:#bbaa93;--rt-action:#813928;
+  --rt-action-ink:white;--rt-deep:#694321;--rt-quiet:#f6f4f2;--rt-mark:#f4ce86;
+  --rt-grain:.13;--rt-ring:#974c35;--rt-outline:#947967
+}
+:root:is([data-reading-theme=dim],[data-reading-theme=black]){
+  color-scheme:dark;
+  --read-bg:#222224;--read-ink:#ebe6df;--read-muted:#bfb4a8;--read-accent:#ffad95;
+  --pick-wine:#ffb1cc;--pick-wash:rgb(255 105 94 / .12);--pick-line:rgb(255 141 125 / .84);
+  --pick-shadow:.010em .022em .026em rgb(0 0 0 / .65);--marker-mint:#204336;--marker-sky:#243d55;
+  --read-bar:#2b2a2c;--read-line:#524d4b;--read-tint:#493633;--read-field:#302e30;
+  --read-active:#ffac97;--pick-red:#ff9682;--read-link:#91c9ee;--read-highlight:#544225;
+  --rt-desk:#161518;--rt-stack:#484343;--rt-stroke:#71675d;--rt-action:#f0a38a;
+  --rt-action-ink:#321a12;--rt-deep:#efcf9e;--rt-quiet:#343235;--rt-mark:#70552e;
+  --rt-grain:.24;--rt-ring:#e28c77;--rt-outline:#a28c7d
+}
+:root[data-reading-theme=black]{
+  --read-bg:#000000;--read-ink:#e3e1de;--read-muted:#b6ada6;--read-accent:#f6ae99;
+  --read-bar:#0d0d0e;--read-line:#373638;--read-tint:#362521;--read-field:#151516;
+  --read-active:#ffa88f;--pick-red:#ff8c7a;--read-highlight:#493817;--rt-desk:#080808;--rt-stack:#302e2d;
+  --rt-stroke:#5a544d;--rt-grain:0;--rt-quiet:#1b1a1a;--rt-mark:#624819
+}
+
+@media not (forced-colors:active){
+html[data-reading-theme]{
+  --ink:var(--read-ink);--muted:var(--read-muted);--line:var(--read-line);
+  --paper:var(--read-bg);--wine:var(--read-accent);--paper-active-ink:var(--read-active);
+  --note-tag-ink:var(--read-link);--note-type-ink:var(--read-muted);
+  --slip-ink:var(--read-ink);--slip-citation-ink:var(--read-accent);
+  --rt-shadow:0 4px 18px #0002,0 2px 4px #0001;
+  scrollbar-color:var(--rt-stroke) transparent;accent-color:var(--read-accent)
+}
+
+/* One device preference for both book layouts and floating Scripture. */
+:root{--print-active-ink:var(--pick-red);--book-mark:var(--read-highlight)}
+:root[data-book-ink=warm]{--print-active-ink:var(--read-active)}
+:root[data-book-ink=wine]{--print-active-ink:var(--pick-wine)}
+:root[data-book-marker=mint]{--book-mark:var(--marker-mint)}
+:root[data-book-marker=sky]{--book-mark:var(--marker-sky)}
+[data-reading-theme] .paper-ink-mark--saved>rect{fill:var(--read-highlight)}
+#stage .paper-ink-mark--saved>rect{fill:var(--book-mark)}
+[data-book-ink=shadow] #stage text[data-paper-emphasis=focus],
+[data-book-ink=shadow] .compare-slip__verse[data-focused-verse],
+[data-book-ink=shadow] #flow-reader [data-focused-verse] .ft-text{text-shadow:var(--pick-shadow)}
+[data-book-ink=wash] .compare-slip__verse[data-focused-verse]:not([data-saved-verse]),
+[data-book-ink=wash] #flow-reader [data-focused-verse]:not([data-saved-verse]) .ft-text{background:var(--pick-wash)}
+[data-book-ink=line] .compare-slip__verse[data-focused-verse],
+[data-book-ink=line] #flow-reader [data-focused-verse] .ft-text{box-shadow:inset 0 -.054em var(--pick-line)}
+#stage [data-ink-art=wash]{fill:var(--pick-wash)}
+#stage [data-ink-art=line]{fill:var(--pick-line)}
+[data-reading-theme] .book :where(article) svg[data-pdf] text.vf-found:where(:not([data-paper-emphasis=selected])){fill:var(--read-accent)!important}
+[data-reading-theme] .book :where(article) svg[data-pdf] .vf-word-layer{fill:var(--rt-mark);fill-opacity:1}
+[data-reading-theme] .book :where(article) svg[data-pdf] text.vf-word:where(:not([data-paper-emphasis=selected])){fill:var(--rt-deep)!important}
+[data-reading-theme] .book :where(article) svg[data-pdf] text[data-paper-emphasis=focus]{fill:var(--print-active-ink)!important}
+[data-reading-theme] [data-chapter-counts]{color:var(--read-muted)}
+[data-reading-theme] [data-qap-paper-cues]>line{stroke:var(--rt-outline);stroke-opacity:.64}
+[data-reading-theme] [data-qap-paper-cues]>line[data-note-cue]{stroke:var(--rt-ring)}
+[data-reading-theme] .gutter{background:linear-gradient(90deg,transparent,#0002 43%,#0003 50%,transparent)}
+[data-reading-theme] #stage :is(.edge-index__band,.page-stack,.v25-jump-edge,.v25-fe-head),
+[data-reading-theme] #stage :is(.v25-riffle-bed,.v25-front-binding)::before,
+[data-reading-theme] #stage .v25-riffle-bed::after{
+  background:repeating-linear-gradient(90deg,var(--rt-stack) 0 2px,var(--rt-stroke) 2.2px 2.5px);
+  box-shadow:inset 0 0 3px #0002
+}
+[data-reading-theme] .edge-index .edge-index__ot{background-color:#302b2a}
+[data-reading-theme] .edge-index .edge-index__nt{background-color:#80342e}
+[data-reading-theme] .paper-edge-host .pe-paper-mass{fill:var(--rt-stack)}
+[data-reading-theme] .paper-edge-host .pe-leaf-line{stroke:var(--rt-stroke)}
+[data-reading-theme] #stage .v25-riffle-ink{background-color:var(--read-bg)}
+
+/* Reading rail, controls and chapter tabs. */
+[data-reading-theme] :is(#reading-history,.reader-header,.reader-footer,.reading-tools,.immersion-extra,
+  .immersion-dock,.pcz-panel,.paper-selection-tools,.paper-engine-menu,.paper-verse-compare,
+  .rh-fullscreen-notice,.gesture-feedback,.compare-slip__copy-status,.compare-selection-status,#seeverse-return,
+  #memory-return,#v25-compare-limit:not(:empty),.study-notes__copy-toast:not(:empty)){
+  color:var(--read-ink)!important;background:var(--read-bar)!important;border-color:var(--read-line)!important
+}
+[data-reading-theme] :is(#reading-history,.paper-selection-tools,.paper-engine-menu,.paper-verse-compare,
+  .paper-search-actions,.immersion-extra) :is(button,.rh-item){
+  --action-ink:var(--read-ink);color:var(--read-ink)!important;border-color:var(--read-line)!important
+}
+[data-reading-theme] :is(#reading-history .rh-toggle,.pcz-button,.rh-item,.paper-engine-split,.paper-engine-trigger,
+  .rh-item[data-reveal] .rh-action,.paper-verse-back,.paper-search-form textarea){
+  background:var(--read-field)!important;color:var(--read-ink)!important;border-color:var(--read-line)!important
+}
+[data-reading-theme] #reading-history .rh-item[data-current],
+[data-reading-theme] :is(#reading-history,.paper-selection-tools,.paper-engine-menu)
+  :is([aria-pressed=true],[aria-checked=true],[aria-expanded=true],button:active){
+  --action-ink:var(--read-accent);color:var(--read-accent)!important;background:var(--read-tint)!important
+}
+[data-reading-theme] #reading-history .rh-item[data-current] .rh-chip{color:var(--read-accent)!important}
+[data-reading-theme] #reading-history .rh-caption,
+[data-reading-theme] :is(.rh-empty,.rh-undo,.pcz-control,.paper-search-caution,.paper-verse-compare small){
+  color:var(--read-muted)!important
+}
+[data-reading-theme] #stage .spread-start-shortcut{
+  --tab-paper:var(--read-bar)!important;--tab-line:var(--rt-outline)!important;
+  color:var(--read-ink)!important;border-color:var(--read-line)!important
+}
+[data-reading-theme] #stage .spread-start-shortcut:not(.reading-tab){background:var(--read-bar)!important}
+[data-reading-theme] :is(button,input,textarea,[tabindex]):focus-visible{outline-color:var(--rt-ring)!important}
+
+
+/* Floating scripture, slips, contextual search and references. */
+[data-reading-theme] :is(.compare-slip,#verse-finder,#vf-tab,#v25-citation-choice){
+  --slip-paper:var(--read-bg);--slip-edge:var(--rt-stroke);--slip-hairline:var(--read-line);
+  --slip-rule:linear-gradient(90deg,transparent,var(--rt-ring),transparent);
+  --slip-shadow:var(--rt-shadow);--slip-ink:var(--read-ink);--slip-red:var(--read-accent);
+  --slip-citation-ink:var(--read-accent);--slip-keyword-ink:var(--rt-deep);
+  --slip-tab-paper:var(--read-field);color:var(--read-ink)
+}
+[data-reading-theme] :is(.compare-slip[data-collapsed],#vf-tab,.vf-foot,.compare-slip__note-confirm,
+ .study-chapter-pick[aria-pressed=true],#vf-assist button,.vf-assist button){
+  background:var(--read-bar)!important;color:var(--read-ink)!important;border-color:var(--read-line)!important
+}
+[data-reading-theme] :is(.compare-slip__chapter-title,.compare-slip__section-title,.compare-slip__icon,
+ .compare-slip__action,.vf-foot button,#vf-close,#vf-clear,#vf-address-back,#vf-examples button,
+ #vf-force-keyword,#vf-mode button,.vf-dismiss,.vf-more,#vf-more,.vf-assist,#vf-assist,
+ #vf-input,.vf-input){color:var(--read-ink)!important}
+[data-reading-theme] :is(.compare-slip__message,.compare-slip__resize,.compare-slip__note-footer,
+ #vf-status,.vf-ordering,#vf-ordering,.compare-slip__verse:is(:not([data-cited]),[data-selected-verse])>.compare-slip__ref),
+[data-reading-theme] :is(.vf-address-candidate,.vf-list button[data-seen] strong)::after{color:var(--read-muted)!important}
+[data-reading-theme] :is(.compare-slip__verse[data-cited]:where(:not([data-selected-verse])),.compare-slip__verse[data-focused-verse]) .compare-slip__ref{color:inherit!important}
+[data-reading-theme] .compare-slip__verse[data-saved-verse]{background:var(--book-mark);color:var(--read-ink)}
+[data-reading-theme] :is(.nl-page mark,.nl-text mark){
+  background:var(--read-highlight);color:var(--read-ink)
+}
+[data-reading-theme] .compare-slip__verse[data-cited]:where(:not([data-selected-verse]))[data-saved-verse]{color:var(--read-accent)}
+[data-reading-theme] .compare-slip__verse[data-focused-verse]{color:var(--print-active-ink)!important}
+[data-reading-theme] :is(#vf-form,.vf-field,#vf-list button,.vf-list button,.compare-slip__chunk,
+ #vf-groups,.vf-list,.vf-controls,.vf-foot){border-color:var(--read-line)!important}
+[data-reading-theme] #verse-finder .vf-field{background:var(--read-field)!important}
+[data-reading-theme] #verse-finder :is(#vf-input,.vf-input){background:transparent}
+[data-reading-theme] :is(#vf-mode [aria-pressed=true],#vf-list strong,.vf-list strong,
+ #vf-resume,.vf-order,#vf-order,.compare-slip__note-footer [data-error],
+ .scripture-cite:is(:hover,[aria-expanded=true])){color:var(--read-accent)!important}
+[data-reading-theme] :is(#vf-list,.vf-list) :is([aria-current=true],[data-address-active],button:active){
+  background:var(--read-tint)!important
+}
+[data-reading-theme] .compare-slip__resize::after{background:linear-gradient(135deg,transparent 48%,var(--rt-stroke) 51%,var(--rt-quiet))}
+[data-reading-theme] .scripture-cite{text-decoration-color:var(--rt-outline)}
+[data-reading-theme][data-study-marks] .compare-slip__chunk :is([data-qap-mark],[data-note-mark]){
+  text-decoration-color:var(--rt-outline)
+}
+
+
+}
+/* Keep unsupported controls out of the first geometry pass, even before
+   openPreview returns its slot. The same rule applies to the companion. */
+.compare-slip :is(.compare-slip__minimize,[data-action="jump"]),
+.compare-slip .paper-selection-tools :is([data-highlight],[data-search],[data-float]){
+  display:none!important
+}

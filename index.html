@@ -9,8 +9,9 @@
   <meta name="description" content="输入 7Marks 文章网址或粘贴文章，点击经文出处，随文阅读中文和合本。仅在本机保留最近一篇；读网页时只提交确认的 7Marks 文章编号。">
   <link rel="icon" href="./assets/book.svg?v=2f6fa9244fb77e5d">
   <link rel="stylesheet" href="./web-picker.css?v=4a683cd7e422b8e7">
-  <link rel="stylesheet" href="./reader.css?v=cbf3cbb87c59d87d">
-  <script type="module" src="./reader.mjs?v=56314f1104d372d7"></script>
+  <link rel="stylesheet" href="./reader.css?v=fcf7cbd9ed87b16f">
+  <link rel="stylesheet" href="./web-bundle/slip.css?v=dae93bd7be5da0a5">
+  <script type="module" src="./reader.mjs?v=98a8761fcaaaaa33"></script>
 </head>
 <body data-sevenmarks id="seeverse-reader" data-pane="read" data-sample>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -98,19 +99,7 @@
     <div class="actions"><button id="cancel-clear" class="outline" autofocus>取消</button><button id="confirm-clear" class="primary">清空</button></div>
   </dialog>
   <dialog id="pending-site" aria-label="选择出处"></dialog>
-  <dialog id="passage" class="passage" aria-labelledby="reference">
-    <div class="passage-head">
-      <svg><use href="#book"/></svg>
-      <h2 id="reference"></h2>
-      <span>和合本</span>
-      <button id="copy" class="passage-copy" title="复制经文和出处" aria-label="复制经文" disabled><svg><use href="#sheets"/></svg><span id="copy-label" aria-live="polite">复制</span></button>
-      <button class="icon-btn passage-close" id="close" autofocus aria-label="关闭经文"><svg><use href="#x"/></svg></button>
-    </div>
-    <div id="verses" class="verses" tabindex="0" aria-live="polite"></div>
-    <div id="passage-status" class="passage-status" role="status"></div>
-    <div id="read-in-book" class="read-in-book" role="group" aria-label="在纸质圣经中打开" hidden></div>
-    <button id="retry" class="outline passage-retry" hidden>重新加载经文</button>
-  </dialog>
+  <div id="slip-stage" tabindex="-1"></div>
   <dialog id="warning" aria-labelledby="warn-title" aria-describedby="warn-message">
     <h2 id="warn-title"></h2>
     <p id="warn-message"></p>
