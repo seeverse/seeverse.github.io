@@ -4,13 +4,14 @@ import lengths from './assets/lengths.mjs?v=f2bc0e50cf86c233';
 
 const $ = id => document.getElementById(id);
 import { createArticleDraft } from './draft.mjs?v=5e89f1caa0adb164';
-import { webImport } from './web-import.mjs?v=3d9d5fa5eb2e0fa4';
+import { webImport } from './web-import.mjs?v=0bc4c8b89c36815a';
 import { articleAddress } from './article-body.mjs?v=7f06f8317b8e76ae';
 // Standalone window context; not part of the portable reader imports.
 import { retarget } from './references.mjs?v=f45eda075594738c';
 import { candidates, picker } from './web-picker.mjs?v=3cfff1f60eaa949e';
 const staticSite = document.body.hasAttribute('data-static');
 const sevenMarks = document.body.hasAttribute('data-sevenmarks');
+const publicArticles = document.body.hasAttribute('data-public-articles');
 const pending = $('pending-site');
 const paper = $('paper');
 const article = $('article');
@@ -28,7 +29,7 @@ function send(type, payload = {}) {
 }
 const sample = `# 安歇的水边
 
-${sevenMarks ? '粘贴 7Marks 文章网址，确认后直接阅读。也可以点「读网页」试读示例，或粘贴其他文章的正文。' : staticSite ? '复制一篇文章，点「粘贴」直接阅读。想直接读取网址，可下载上方的 Android 版。' : '点「读网页」，输入文章网址，确认后提取正文。也可以复制一段文字，点「粘贴」直接阅读。'}
+${sevenMarks ? '粘贴 7Marks 文章网址，确认后直接阅读。也可以粘贴文章正文。' : staticSite ? '复制一篇文章，点「粘贴」直接阅读。想直接读取网址，可下载上方的 Android 版。' : '粘贴文章网址，确认后直接阅读。也可以粘贴文章正文。'}
 
 点绿色出处，在浮窗里上下翻阅经文。点图钉可固定浮窗，拖动标题栏移位，拖右下角调整大小。选「行内」可把经文展开在文章里。
 
@@ -180,12 +181,12 @@ function notice(message) {
 const slot='seeverse:last:1:standalone';
 const clearBox=$('clear-dialog'),manual=$('manual-dialog');
 const available=()=>!document.hidden&&!warning.open&&!openPassages.length&&!picker.isOpen()&&!switching;
-// Public deployments either have a 7Marks ID service or no importer.
+// A portable export never falls back to an unconfigured local service.
 const importer=staticSite?{open:false,cancel(){},show(){
   notice('网页版请粘贴文章正文；直接读取网址可使用 Android 版。');
 }}:webImport({
   available,read:setDocument,invalidate:invalidatePaste,
-  fits:fitsInput,limit:INPUT_LIMIT_LABEL,sevenMarks
+  fits:fitsInput,limit:INPUT_LIMIT_LABEL,sevenMarks,publicArticles
 });
 const draft = createArticleDraft({
   key:slot,container:document.body,readOnly:true,
@@ -208,7 +209,7 @@ function offer(text,automatic=false) {
   const url=articleAddress(text);
   // Never pass the normalised URL to the public client: it would silently
   // promote HTTP or collapse invalid path segments before validation.
-  if(sevenMarks){
+  if(sevenMarks||publicArticles){
     const raw=typeof text==='string'?text.trim():'';
     if(url||/^(?:[a-z][a-z\d+.-]*:\/\/|(?:www\.)?7marks\.life\/)\S+$/i.test(raw)){
       importer.show(raw);return;

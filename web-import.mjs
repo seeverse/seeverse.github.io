@@ -1,25 +1,28 @@
-// The public build can send a validated 7Marks ID only. Same-origin
-// development builds retain their explicit URL endpoint. Neither follows
-// redirects or attaches remote HTML to the live document.
+// Remote builds share URL validation with the AIO reader. Only the local
+// development build uses /api/article or accepts a Markdown response.
 import {articleAddress,extractArticle} from './article-body.mjs?v=7f06f8317b8e76ae';
-import {canonical7Marks,fetch7Marks} from './web-7marks.mjs?v=60bd363f34fe1999';
-export function webImport({available,read,invalidate,fits,limit,sevenMarks=false}) {
+import {canonicalArticle,canonical7Marks,fetchArticle,fetch7Marks} from './web-7marks.mjs?v=ecf4a44bf59bbcc2';
+export function webImport({available,read,invalidate,fits,limit,sevenMarks=false,publicArticles=false}) {
   const $=id=>document.getElementById(id);
   const box=$('url-dialog'),field=$('article-url'),submit=$('import-url'),status=$('url-status');
   let active=null,suggested=false;
-  const onlySeven='目前只支持 7Marks 文章网址，例如 https://www.7marks.life/article/140。也可以直接粘贴正文。';
-  // A one-line URL field can crop the identifying digits on a narrow phone.
-  // Repeat just the validated number, never query parameters or raw input.
+  const invalid=sevenMarks?'目前只支持 7Marks 文章网址。也可以直接粘贴正文。':'请填写公开文章的网址，或直接粘贴正文。';
+  const normalize=sevenMarks?canonical7Marks:publicArticles?canonicalArticle:articleAddress;
+  const remote=sevenMarks?fetch7Marks:publicArticles?fetchArticle:null;
+  // Pasted addresses already show the destination. When typing changes
+  // it, show the exact normalized destination, including retained query.
   const help=$('url-help'),originalHelp=help.textContent;
   function preview(){
-    if(!sevenMarks)return;
-    const url=canonical7Marks(field.value);
+    if(!remote)return;
+    const url=normalize(field.value);
     help.textContent=originalHelp;
     if(url){
+      const id=canonical7Marks(url);
+      if(!id&&field.value===url)return;
       const title=document.createElement('strong');
-      title.textContent='7Marks · 文章编号 '+url.split('/').pop();
-      help.replaceChildren(title,document.createElement('br'),
-        '确认后只向取文服务发送文章编号，读取成功才替换当前文章。');
+      title.textContent=id?'7Marks · 文章编号 '+id.split('/').pop():'将发送：'+url;
+      help.replaceChildren(title,id?
+        '请只用公开链接。确认后只向取文服务发送文章编号。读不到时保留原稿，可改粘正文。':originalHelp);
     }
   }
   function busy(on) {
@@ -39,7 +42,7 @@ export function webImport({available,read,invalidate,fits,limit,sevenMarks=false
   function show(value='') {
     if(!available())return;
     invalidate();
-    const canonical=sevenMarks?canonical7Marks(value):value;
+    const canonical=normalize(value);
     suggested=!!canonical;
     $('url-title').textContent=suggested?'你是要看这个网址的文章对吗？':'读网页';
     $('example-url').parentElement.hidden=suggested;
@@ -48,12 +51,12 @@ export function webImport({available,read,invalidate,fits,limit,sevenMarks=false
     busy(false);
     field.value=canonical;
     preview();
-    status.textContent=value&&!canonical?onlySeven:'';
+    status.textContent=value&&!canonical?invalid:'';
     box.showModal();
     if(suggested)$('cancel-url').focus();else field.focus();
   }
   const messages={
-    invalid:sevenMarks?'请填写 7Marks 的 HTTPS 文章网址。':'请填写完整的 HTTPS 文章网址。',
+    invalid,
     type:'这个链接不是可阅读的网页。',
     blocked:'暂不支持这个站点或地址。',
     limit:'网页太大，无法完整提取。',
@@ -66,25 +69,25 @@ export function webImport({available,read,invalidate,fits,limit,sevenMarks=false
     if(active||!box.open||!available())return;
     let url;
     try{
-      url=new URL(sevenMarks?canonical7Marks(field.value):articleAddress(field.value));
+      url=new URL(normalize(field.value));
       if(url.protocol!=='https:'||url.username||url.password||url.port)throw Error();
       url.hash='';
     }catch{
-      status.textContent=sevenMarks?onlySeven:messages.invalid;
+      status.textContent=invalid;
       field.focus();
       return;
     }
     const job=active=new AbortController();
     const current=()=>job===active&&box.open&&available();
     const timer=setTimeout(()=>job.abort(),25000);
-    if(sevenMarks)field.value=url.href;
+    if(remote)field.value=url.href;
     busy(true);
     status.textContent='正在读取 '+url.hostname+'…';
     let message=messages.network;
     try{
       let payload;
-      if(sevenMarks){
-        payload=await fetch7Marks(url.href,{signal:job.signal});
+      if(remote){
+        payload=await remote(url.href,{signal:job.signal});
       }else{
         const res=await fetch('/api/article',{
           method:'POST',credentials:'omit',cache:'no-store',mode:'same-origin',redirect:'error',
@@ -103,7 +106,7 @@ export function webImport({available,read,invalidate,fits,limit,sevenMarks=false
       let text='';
       if(payload.kind==='html'){
         text=extractArticle(payload.data);
-      }else if(!sevenMarks&&payload.kind==='markdown')text=payload.data;
+      }else if(!remote&&payload.kind==='markdown')text=payload.data;
       if(!text?.trim()){message=messages.empty;return;}
       text=text.replace(/\r\n?/g,'\n');
       if(!fits(text)){message='正文超过 '+limit+'。';return;}
@@ -123,17 +126,17 @@ export function webImport({available,read,invalidate,fits,limit,sevenMarks=false
     }
   }
   $('open-url').onclick=()=>show();
-  $('example-url').onclick=()=>{field.value=$('example-url').textContent;preview();field.focus();status.textContent='';};
+  $('example-url').onclick=()=>{field.value=$('example-url').dataset.url;preview();field.focus();status.textContent='';};
   $('cancel-url').onclick=cancel;
   box.oncancel=e=>{e.preventDefault();cancel();};
   box.onclose=()=>{if(!box.open)cancel();};
   field.addEventListener('input',()=>{status.textContent='';preview();});
-  if(sevenMarks)field.addEventListener('paste',e=>{
-    // Validate before type=url can silently discard line breaks.
+  if(remote)field.addEventListener('paste',e=>{
+    // Treat one clipboard URL as a replacement, never append to a draft URL.
     e.preventDefault();
-    field.value=canonical7Marks(e.clipboardData?.getData('text/plain'));
+    field.value=normalize(e.clipboardData?.getData('text/plain'));
     preview();
-    status.textContent=field.value?'':onlySeven;
+    status.textContent=field.value?'':invalid;
   });
   field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();load();}};
   submit.onclick=load;

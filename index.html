@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://hynbvjhzzavlyavhymva.supabase.co/functions/v1/seeverse-article/v1/7marks/; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://hynbvjhzzavlyavhymva.supabase.co/functions/v1/seeverse-article/v1/7marks/ https://hynbvjhzzavlyavhymva.supabase.co/functions/v1/seeverse-article/v1/article; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>SeeVerse · 边读文章，边查经文</title>
-  <meta name="description" content="输入 7Marks 文章网址或粘贴文章，点击经文出处，随文阅读中文和合本。仅在本机保留最近一篇；读网页时只提交确认的 7Marks 文章编号。">
+  <meta name="description" content="输入网页链接或粘贴文章，点击经文出处，随文阅读中文和合本。仅在本机保留最近一篇；读网页时将确认的网址发给取文服务。">
   <link rel="icon" href="./assets/book.svg?v=2f6fa9244fb77e5d">
   <link rel="stylesheet" href="./web-picker.css?v=4a683cd7e422b8e7">
-  <link rel="stylesheet" href="./reader.css?v=fcf7cbd9ed87b16f">
+  <link rel="stylesheet" href="./reader.css?v=5f46aca225db4d5d">
   <link rel="stylesheet" href="./web-bundle/slip.css?v=dae93bd7be5da0a5">
-  <script type="module" src="./reader.mjs?v=98a8761fcaaaaa33"></script>
+  <script type="module" src="./reader.mjs?v=89f0f8b4dfaaa8bc"></script>
 </head>
-<body data-sevenmarks id="seeverse-reader" data-pane="read" data-sample>
+<body data-public-articles id="seeverse-reader" data-pane="read" data-sample>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 3.7 2 4.6v15c3.7-.9 7-.6 10 1.4 3-2 6.3-2.3 10-1.4v-15C18 3.7 15 4 12 6v15"/></symbol>
     <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4M9 8 5 12a5 5 0 0 0 7 7l3-3M15 16l4-4a5 5 0 0 0-7-7L9 8"/></symbol>
@@ -72,7 +72,7 @@
         <article id="article"></article>
         <div id="empty" hidden>
           <img src="./assets/book.svg?v=2f6fa9244fb77e5d" width="54" height="54" alt="">
-          <h3>输入 7Marks 网址或粘贴文章，开始阅读</h3>
+          <h3>输入网址或粘贴文章，开始阅读</h3>
           <button class="outline" id="load-example">试读示例</button>
         </div>
       </div>
@@ -80,10 +80,10 @@
   </main>
   <dialog id="url-dialog" class="prompt" aria-labelledby="url-title" aria-describedby="url-help">
     <h2 id="url-title">读网页</h2>
-    <input id="article-url" type="url" inputmode="url" enterkeyhint="go" aria-label="文章网址"
-      placeholder="输入或粘贴 7Marks 文章网址" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
-    <div class="example">试一试：<button id="example-url" title="填入示例网址">https://www.7marks.life/article/140</button></div>
-    <p id="url-help">仅支持 7Marks 公开文章。确认后只向取文服务发送文章编号，读取成功才替换当前文章。</p>
+    <textarea id="article-url" rows="2" inputmode="url" enterkeyhint="go" aria-label="文章网址"
+      placeholder="输入或粘贴 HTTPS 文章网址" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus></textarea>
+    <div class="example"><button id="example-url" data-url="https://www.7marks.life/article/140">填入示例网址</button></div>
+    <p id="url-help">请只用公开链接。确认后，取文服务会收到此网址。读不到时保留原稿，可改粘正文。</p>
     <div id="url-status" role="status"></div>
     <div class="actions"><button id="cancel-url" class="outline">取消</button><button id="import-url" class="primary">提取正文</button></div>
   </dialog>
