@@ -321,12 +321,14 @@ previewInfo.onclick = () => {
   previewPinned = !previewPinned;
   explainPreview(previewPinned);
 };
-settings.onkeydown = e => {
-  if (e.key === 'Escape' && previewHelp.classList.contains('expanded')) {
-    e.preventDefault();
-    explainPreview(false);
-  }
-};
+// The lazily loaded scripture window also handles Escape in capture.
+// Consume the first press for the explanation, not the enclosing dialog.
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+  if (!settings.open || !settings.contains(e.target) || !previewHelp.classList.contains('expanded')) return;
+  e.preventDefault();
+  explainPreview(false);
+}, true);
 settings.onclose = () => explainPreview(false);
 $('sv-reader-settings').onclick = () => {
   if (switching) return;
