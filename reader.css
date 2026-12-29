@@ -213,7 +213,7 @@ article th { background: var(--quote); }
 article .align-left { text-align: left; }
 article .align-center { text-align: center; }
 article .align-right { text-align: right; }
-article .inline-verse sup { font:600 .7em/0 var(--sans); vertical-align:super; white-space:nowrap; }
+article .inline-verse sup { font:600 1em/1 var(--sans); vertical-align:baseline; white-space:nowrap; font-variant-numeric:lining-nums; }
 article .inline-verse {
   color: var(--scripture);
   font: 400 var(--size)/1.9 var(--serif);
@@ -296,6 +296,16 @@ article .ref[aria-expanded="true"] { box-shadow: inset 0 -2px var(--ref); }
 }
 .prompt :is(input,textarea):focus { outline: 2px solid var(--green); outline-offset: 1px; }
 #sv-settings-dialog { width: min(380px, calc(100vw - 28px)); }
+.sv-preview-label { display: flex; align-items: center; margin-block: -6px; }
+#sv-preview-info { flex: none; width: 40px; height: 40px; padding: 0; color: var(--green); border-radius: 50%; }
+#sv-preview-info svg { width: 20px; height: 20px; }
+#sv-preview-info[aria-expanded="true"] { background: var(--wash); }
+/* Reserve both messages' space so hovering never moves a centered dialog. */
+#sv-preview-help { display: grid; }
+#sv-preview-help span { grid-area: 1 / 1; }
+#sv-preview-tip { color: var(--green-deep); }
+#sv-preview-help:not(.expanded) #sv-preview-tip,
+#sv-preview-help.expanded span:first-child { visibility: hidden; }
 #sv-chapter-preview {
   width: 100%; margin-top: -8px; min-height: 44px; padding-inline: 10px;
   border-radius: 9px; border: 1px solid var(--line);

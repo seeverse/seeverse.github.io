@@ -304,6 +304,30 @@ function updatePreviews() {
   if (before && after) paper.scrollTop += after.top - Math.max(before.top,top - after.height + 1);
   showTools(true);
 }
+const previewInfo = $('sv-preview-info'), previewHelp = $('sv-preview-help');
+let previewPinned = false;
+function explainPreview(open) {
+  if (!open) previewPinned = false;
+  previewInfo.setAttribute('aria-expanded', String(open));
+  previewHelp.classList.toggle('expanded', open);
+}
+previewInfo.onpointerenter = e => { if (e.pointerType === 'mouse') explainPreview(true); };
+previewInfo.onpointerleave = () => {
+  if (!previewPinned && !previewInfo.matches(':focus-visible')) explainPreview(false);
+};
+previewInfo.onfocus = () => explainPreview(true);
+previewInfo.onblur = () => explainPreview(false);
+previewInfo.onclick = () => {
+  previewPinned = !previewPinned;
+  explainPreview(previewPinned);
+};
+settings.onkeydown = e => {
+  if (e.key === 'Escape' && previewHelp.classList.contains('expanded')) {
+    e.preventDefault();
+    explainPreview(false);
+  }
+};
+settings.onclose = () => explainPreview(false);
 $('sv-reader-settings').onclick = () => {
   if (switching) return;
   invalidatePaste();

@@ -9,9 +9,9 @@
   <meta name="description" content="输入网页链接或粘贴文章，点击经文出处，随文阅读中文和合本。仅在本机保留最近一篇；读网页时将确认的网址发给取文服务。">
   <link rel="icon" href="./assets/book.svg?v=2f6fa9244fb77e5d">
   <link rel="stylesheet" href="./web-picker.css?v=17b2511792e4ea67">
-  <link rel="stylesheet" href="./reader.css?v=817449f4435bd49e">
+  <link rel="stylesheet" href="./reader.css?v=57afa8cfb73722af">
   <link rel="stylesheet" href="./web-bundle/slip.css?v=dae93bd7be5da0a5">
-  <script type="module" src="./reader.mjs?v=5959e7d3a7c4fe57"></script>
+  <script type="module" src="./reader.mjs?v=743739ce827674d3"></script>
 </head>
 <body data-public-articles id="seeverse-reader" data-pane="read" data-sample>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -84,14 +84,22 @@
   </main>
   <dialog id="sv-settings-dialog" class="prompt" aria-labelledby="sv-settings-title">
     <h2 id="sv-settings-title">阅读设置</h2>
-    <label for="sv-chapter-preview">整章行内展开</label>
+    <div class="sv-preview-label">
+      <label for="sv-chapter-preview">整章或多章引用最多展示：</label>
+      <button id="sv-preview-info" type="button" aria-label="查看行内展示说明" aria-expanded="false" aria-controls="sv-preview-help" aria-describedby="sv-preview-tip">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5V8"/></svg>
+      </button>
+    </div>
     <select id="sv-chapter-preview" aria-describedby="sv-preview-help" autofocus>
       <option value="1">前 1 节</option>
       <option value="2" selected>前 2 节</option>
       <option value="5">前 5 节</option>
       <option value="10">前 10 节</option>
     </select>
-    <p id="sv-preview-help">整章或连续多章按此设置节选。标明节号的经文最多展开 10 节。复制全文与行内显示一致。</p>
+    <p id="sv-preview-help">
+      <span>连续多章合计，其他引用最多 10 节。复制全文与行内显示一致。</span>
+      <span id="sv-preview-tip" role="tooltip">整章或连续多章只展示前几节，避免占满正文。其他引用最多展示 10 节，点击出处可在浮窗读全文。</span>
+    </p>
     <div class="actions">
       <button id="sv-settings-cancel" class="outline">取消</button>
       <button id="sv-settings-save" class="primary">保存</button>
