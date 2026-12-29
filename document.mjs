@@ -1,14 +1,22 @@
-import markdownit from './assets/markdown-it.min.mjs';
-import {findReferences, previewPassage} from './references.mjs';
+import markdownit from './assets/markdown-it.min.mjs?v=d5432491790141da';
+import {findReferences, resolveArticle, verseRows, addChoices} from './references.mjs?v=f45eda075594738c';
+import {articleNames} from './article-context.mjs?v=f4c0296bb55e4251';
 
-export const INPUT_LIMIT = 100_000;
-export const COPY_LIMIT = 200_000;
+export const INPUT_LIMIT = 200_000;
+export const COPY_LIMIT = 500_000;
+export const INPUT_LIMIT_LABEL = (INPUT_LIMIT / 10_000) + ' 万字符';
+export const COPY_LIMIT_LABEL = (COPY_LIMIT / 10_000) + ' 万字符';
 
 // Count Unicode code points including spaces and line breaks, not UTF-16 halves.
 export function characters(text, stop = Infinity) {
   let count = 0;
   for (const char of text) if (++count > stop) break;
   return count;
+}
+
+// Both editors normalize line endings before checking the entire proposed draft.
+export function fitsInput(text) {
+  return text.length <= INPUT_LIMIT || characters(text,INPUT_LIMIT) <= INPUT_LIMIT;
 }
 
 const md = markdownit({html:false, breaks:true, linkify:false});
@@ -23,6 +31,84 @@ for (const tag of ['th','td']) {
   };
 }
 
+// Skip exactly the code spans, links and images recognized by markdown-it,
+// including multiline/backtick runs and reference links. Silent tokenization
+// does not render anything. Keep UTF-16 offsets for the original Markdown.
+function visibleText(src,env,inlineEnds) {
+  let visible=src;
+  if (/[\x60\[<]/.test(src)) {
+    const probe=new md.inline.State(src,md,env,[]);
+    const pieces=[];
+    let last=0;
+    while (probe.pos<probe.posMax) {
+      const pos=probe.pos;
+      md.inline.skipToken(probe);
+      if (probe.pos>pos+1 && /[\x60\[!<]/.test(src[pos])) {
+        // Re-pasted exports can sit between the first and second chapter.
+        // Record just the quotation's bounds; its text stays opaque.
+        if (inlineEnds && src[pos-1]==='〔' && src[pos]==='`' &&
+            SUPERSCRIPT.includes(src[pos+1]) && src[probe.pos]==='〕')
+          inlineEnds.set(pos-1,probe.pos+1);
+        pieces.push(src.slice(last,pos),'\0'.repeat(probe.pos-pos));
+        last=probe.pos;
+      }
+    }
+    if (last) visible=pieces.join('')+src.slice(last);
+  }
+  return visible.replace(/https?:\/\/[^\s\0，。！？；、）]+/gi, s=>'\0'.repeat(s.length));
+}
+
+// A re-pasted SeeVerse export can place thousands of generated characters
+// between two neighbours. Count neither the quoted text nor its delimiters
+// as part of the original context. Keep a sparse, monotone offset map.
+function withoutQuotes(text,ends,cuts) {
+  let previous=0,delta=0;
+  const pieces=[];
+  for(const [start,end] of ends) {
+    pieces.push(text.slice(previous,start));
+    cuts.push({at:start-delta,length:end-start});
+    delta+=end-start;previous=end;
+  }
+  return pieces.join('')+text.slice(previous);
+}
+
+function restoreOffsets(refs,cuts) {
+  let i=0,delta=0;
+  return refs.filter(ref=>{
+    while(i<cuts.length && cuts[i].at<=ref.start)delta+=cuts[i++].length;
+    // Never join fragments separated by an opaque quotation into one button.
+    if(i<cuts.length && cuts[i].at<ref.end)return false;
+    ref.start+=delta;ref.end+=delta;
+    return true;
+  });
+}
+
+// Only top-level inline blocks share a document context. Image alt text is
+// separately parsed by markdown-it and must not change a later paragraph.
+md.core.ruler.before('inline','scripture_context',state=>{
+  const context={};
+  const blocks=state.env.resolveContext ? [] : null;
+  state.env.scriptureBlocks=new WeakMap();
+  let previous;
+  for(const block of state.tokens) {
+    if(block.type!=='inline'){previous=block;continue;}
+    const {splitChapters}=state.env;
+    const inlineEnds=splitChapters && block.content.includes('〔`') ? new Map() : undefined;
+    const visible=visibleText(block.content,state.env,inlineEnds);
+    const cuts=blocks && inlineEnds?.size ? [] : null;
+    const raw=cuts?withoutQuotes(visible,inlineEnds,cuts):visible;
+    const text=blocks && state.env.contextChoice!==false ? articleNames(raw) : raw;
+    const refs=findReferences(text,context,{splitChapters,inlineEnds:cuts?undefined:inlineEnds});
+    if(blocks)blocks.push({block,text,refs,cuts,heading:previous?.type==='heading_open'?Number(previous.tag[1]):0});
+    else if(refs.length) state.env.scriptureBlocks.set(block.children,refs);
+  }
+  if(!blocks)return;
+  state.env.context=resolveArticle(blocks,state.env);
+  if(state.env.picks)addChoices(blocks,state.env.picks);
+  for(const {block,refs,cuts} of blocks)if(refs.length)
+    state.env.scriptureBlocks.set(block.children,cuts?restoreOffsets(refs,cuts):refs);
+});
+
 // In the pinned markdown-it build the first inline rule scans literal text.
 // Stop it just before a reference. Markdown-it still owns code, images, URLs,
 // links, escapes and delimiter balancing. Never re-parse inserted scripture.
@@ -30,7 +116,8 @@ const scanText = md.inline.ruler.getRules('')[0];
 md.inline.ruler.at('text', (state, silent) => {
   if (silent || state.linkLevel) return scanText(state, silent);
   if (!state.addresses) {
-    state.addresses = findReferences(state.src);
+    state.addresses = state.env.scriptureBlocks?.get(state.tokens);
+    if (!state.addresses) return scanText(state, false);
     state.nextAddress = 0;
   }
   while (state.addresses[state.nextAddress]?.start < state.pos) state.nextAddress++;
@@ -74,21 +161,27 @@ export function richClipboardHtml(markdown) {
 }
 
 function passageText(data, ref) {
-  const {rows,truncated} = previewPassage(data,ref);
+  const rows = Array.from(verseRows(data,ref));
+  if (!rows.length || rows.some(r=>typeof r.text!=='string' || !r.text.trim())) return null;
   const multi = rows.some(r => r.ch !== rows[0].ch);
   const text = rows.map(r => {
     const number = (multi ? r.ch + ':' : '') + r.number;
     const label = number.replace(/\d/g, d => SUPERSCRIPT[d]);
     return label + '\u202f' + (r.note ? '〔和合本脚注 · 有古卷加〕' : '') + r.text;
   }).join(' ');
-  return '〔' + text + (truncated ? '……' : '') + '〕';
+  return '〔' + text + '〕';
 }
 
 md.renderer.rules.verse_ref = (tokens, i) => {
   const {content,meta} = tokens[i];
+  if(meta.ref.unresolved)return '<button class="ref" data-unresolved aria-haspopup="dialog" aria-label="选择书卷和章：'+escape(content)+'">'+escape(content)+'</button>';
   const button = '<button class="ref" aria-haspopup="dialog" aria-label="查看经文：' +
     escape(meta.ref.title) + '">' + escape(content) + '</button>';
-  return meta.extra ? button + '<span class="inline-verse">' + escape(meta.extra) + '</span>' : button;
+  if (!meta.extra) return button;
+  // Android fonts may lack ⁰ and ⁶. Keep canonical Markdown separate from the reader DOM.
+  const display = escape(meta.extra).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?:[:–][⁰¹²³⁴⁵⁶⁷⁸⁹]+)*/gu,
+    label => '<sup>' + label.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/gu,d => String(SUPERSCRIPT.indexOf(d))) + '</sup>');
+  return button + '<span class="inline-verse">' + display + '</span>';
 };
 
 // Source offsets let us splice *only* the insertions into the original Markdown.
@@ -105,13 +198,17 @@ function tableLine(line, start) {
   return {text, positions, cursor:0};
 }
 
-function mapReferences(source, tokens, data) {
+function mapReferences(source, tokens, data, inlineLimit) {
   const lines = source.replace(/\0/g,'\uFFFD').split('\n');
   const starts = [];
   let offset = 0;
   for (const line of lines) { starts.push(offset); offset += line.length + 1; }
   const records = [];
   const cache = new Map();
+  // Budget the actual Markdown (including delimiters) before building DOM.
+  // All or nothing: never render a preview that looks like a complete quote.
+  let count = data ? characters(source,inlineLimit) : 0;
+  let error = null;
   let table;
   for (const token of tokens) {
     if (token.type === 'tr_open') {
@@ -141,7 +238,7 @@ function mapReferences(source, tokens, data) {
       const record = child.meta;
       const {ref} = record;
       records.push(record);
-      if (!data) continue;
+      if (!data || error || ref.reading || ref.unresolved) continue;
       while (offsets[n+1]?.start <= ref.start) n++;
       let at = table ? (cell < 0 ? -1 : table.positions[cell + ref.end])
         : offsets[n].absolute < 0 ? -1 : offsets[n].absolute + ref.end - offsets[n].start;
@@ -162,21 +259,39 @@ function mapReferences(source, tokens, data) {
         if (SUPERSCRIPT.includes(source[digit])) continue;
       }
       if (!cache.has(ref.title)) cache.set(ref.title,passageText(data,ref));
-      record.extra = cache.get(ref.title);
+      const extra = cache.get(ref.title);
+      if (!extra) error = 'missing';
+      else if ((count += characters(extra,inlineLimit-count) + 2) > inlineLimit) error = 'length';
+      else record.extra = extra;
     }
+  }
+  if (error) {
+    for (const record of records) delete record.extra;
+    records.error = error;
   }
   return records;
 }
 
-export function parseDocument(source, data = null) {
-  const tokens = md.parse(source,{});
-  const records = mapReferences(source,tokens,data);
+// Opt-in article analysis. Calling parseDocument without it retains the legacy
+// contract for other clients. A block choice is valid for this source only.
+export function parseArticle(source,data=null,options={}) {
+  return parseDocument(source,data,{splitChapters:true,contextChoice:undefined,...options});
+}
+
+export function parseDocument(source, data = null, options = {}) {
+  const {inlineLimit=COPY_LIMIT,splitChapters=false,contextChoice}=options;
+  const env={splitChapters,contextChoice,blockChoices:options.blockChoices,lookup:options.lookup,
+    picks:options.picks instanceof Map ? options.picks : null,
+    resolveContext:Object.hasOwn(options,'contextChoice') || options.blockChoices instanceof Map};
+  const tokens = md.parse(source,env);
+  const records = mapReferences(source,tokens,data,inlineLimit);
   const html = md.renderer.render(tokens,md.options,{});
-  return {html, records};
+  return {html, records, error:records.error,context:env.context};
 }
 
 // No HTML conversion or reserialization. Only splice in generated code spans.
 export function copyMarkdown(source, records) {
+  if (records.error) return {error:records.error};
   let count = characters(source,COPY_LIMIT), at = 0;
   if (count > COPY_LIMIT) return {error:'length'};
   const pieces = [];

@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>SeeVerse · Markdown 阅读器</title>
-  <meta name="description" content="粘贴 Markdown，点击经文出处，随文阅读中文和合本。无需登录，内容不上传、不保存。">
-  <link rel="icon" href="./assets/book.svg">
-  <link rel="stylesheet" href="./reader.css">
-  <script type="module" src="./reader.mjs?v=rich1"></script>
+  <title>SeeVerse · 边读文章，边查经文</title>
+  <meta name="description" content="粘贴文章，点击经文出处，随文阅读中文和合本。仅在本机保留最近一篇。">
+  <link rel="icon" href="./assets/book.svg?v=2f6fa9244fb77e5d">
+  <link rel="stylesheet" href="./web-picker.css?v=4a683cd7e422b8e7">
+  <link rel="stylesheet" href="./reader.css?v=cbf3cbb87c59d87d">
+  <script type="module" src="./reader.mjs?v=2625fcbc36bb1031"></script>
 </head>
-<body data-pane="read" data-sample>
+<body data-static id="seeverse-reader" data-pane="read" data-sample>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 3.7 2 4.6v15c3.7-.9 7-.6 10 1.4 3-2 6.3-2.3 10-1.4v-15C18 3.7 15 4 12 6v15"/></symbol>
-    <symbol id="source" viewBox="0 0 24 24"><path d="m6.5 7-5 5 5 5m11-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4M9 8 5 12a5 5 0 0 0 7 7l3-3M15 16l4-4a5 5 0 0 0-7-7L9 8"/></symbol>
     <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7"/></symbol>
     <symbol id="clipboard" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="1.5"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8.5 12h7m-7 4h5"/></symbol>
     <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"/></symbol>
@@ -28,46 +29,33 @@
   </svg>
   <header class="mast">
     <div class="brand">
-      <img src="./assets/book.svg" width="41" height="41" alt="">
-      <strong>SeeVerse</strong><span>Markdown 阅读器</span>
+      <img src="./assets/book.svg?v=2f6fa9244fb77e5d" width="41" height="41" alt="">
+      <div class="brand-name">
+        <strong>SeeVerse</strong>
+        <a class="android" aria-label="下载 SeeVerse Android 1.0.12 安装包" rel="noopener noreferrer" href="https://github.com/seeverse/seeverse.github.io/releases/download/v1.0.12/SeeVerse-1.0.12-13.apk">↓ Android 1.0.12</a>
+      </div><span>边读文章，边查经文</span>
     </div>
     <div class="controls">
       <button id="theme" class="icon-btn" title="夜间模式" aria-label="夜间模式">
         <svg><use href="#moon"/></svg>
       </button>
-      <button id="copy-all" class="outline" title="复制富文本和 Markdown；按住 Shift 单击仅复制 Markdown" disabled>
-        <svg><use href="#sheets"/></svg>复制全文
-      </button>
       <button id="focus" class="outline" aria-pressed="false">
         <svg><use href="#expand"/></svg><span>专注阅读</span>
       </button>
-      <button id="mobile-paste" class="primary paste"><svg><use href="#clipboard"/></svg>粘贴</button>
+      <button id="paste" class="outline paste" title="粘贴剪贴板中的文字"><svg><use href="#clipboard"/></svg>粘贴</button>
+
     </div>
   </header>
   <main>
-    <nav aria-label="切换页面">
-      <button id="show-source" aria-pressed="false"><svg><use href="#source"/></svg>原文</button>
-      <button id="show-read" aria-pressed="true"><svg><use href="#book"/></svg>阅读</button>
-    </nav>
-    <section id="input-panel" class="panel" aria-label="Markdown 原文">
+    <section id="output-panel" class="panel" aria-label="文章阅读">
       <div class="bar">
-        <label for="input"><svg><use href="#source"/></svg>Markdown 原文</label>
-        <span class="sample-tag">示例</span>
-        <div class="controls">
-          <button id="clear"><svg><use href="#trash"/></svg>清空</button>
-          <button id="sample" hidden><svg><use href="#again"/></svg>载入示例</button>
-          <button class="primary paste"><svg><use href="#clipboard"/></svg>粘贴</button>
+        <div class="paper-actions">
+          <button id="copy-all" title="复制富文本和 Markdown；按住 Shift 单击仅复制 Markdown" disabled>
+            <svg><use href="#sheets"/></svg>复制<span>全文</span>
+          </button>
+          <button id="clear" aria-haspopup="dialog"><svg><use href="#trash"/></svg>清空</button>
+          <button id="sample" hidden><svg><use href="#again"/></svg>示例</button>
         </div>
-      </div>
-      <textarea id="input" aria-label="Markdown 原文" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="在这里粘贴 Markdown 文本…"></textarea>
-      <div class="foot">
-        <span><svg><use href="#lock"/></svg>仅在本页处理，不上传、不保存</span>
-        <span id="count"></span>
-      </div>
-    </section>
-    <section id="output-panel" class="panel" aria-label="阅读预览">
-      <div class="bar">
-        <h2><svg><use href="#book"/></svg>阅读预览</h2>
         <span id="ref-count"></span>
         <div class="modes" role="group" aria-label="经文显示方式">
           <button id="popup-mode" aria-pressed="true" title="点击出处查看浮窗">浮窗</button>
@@ -82,24 +70,38 @@
       <div id="paper" tabindex="0" role="region" aria-label="排版后的文章">
         <article id="article"></article>
         <div id="empty" hidden>
-          <img src="./assets/book.svg" width="54" height="54" alt="">
-          <h3>粘贴 Markdown，开始阅读</h3>
+          <img src="./assets/book.svg?v=2f6fa9244fb77e5d" width="54" height="54" alt="">
+          <h3>粘贴文章，开始阅读</h3>
           <button class="outline" id="load-example">试读示例</button>
         </div>
       </div>
     </section>
   </main>
-  <dialog id="passage" aria-labelledby="reference">
+  
+  <dialog id="manual-dialog" class="prompt" aria-labelledby="manual-title">
+    <h2 id="manual-title">手动粘贴</h2>
+    <p>浏览器未能读取剪贴板。请在下框长按选择「粘贴」，或按 Ctrl / ⌘ + V。</p>
+    <textarea rows="2" id="manual-paste" aria-label="长按粘贴" inputmode="none" autocomplete="off" spellcheck="false" placeholder="在这里粘贴文章" autofocus></textarea>
+    <div class="actions"><button id="cancel-paste" class="outline">取消</button></div>
+  </dialog>
+  <dialog id="clear-dialog" class="prompt" aria-labelledby="clear-title">
+    <h2 id="clear-title">清空当前文章？</h2>
+    <p>本机只保留最近一篇，清空后不能恢复。你仍可载入示例。</p>
+    <div class="actions"><button id="cancel-clear" class="outline" autofocus>取消</button><button id="confirm-clear" class="primary">清空</button></div>
+  </dialog>
+  <dialog id="pending-site" aria-label="选择出处"></dialog>
+  <dialog id="passage" class="passage" aria-labelledby="reference">
     <div class="passage-head">
       <svg><use href="#book"/></svg>
       <h2 id="reference"></h2>
       <span>和合本</span>
-      <button id="copy" title="复制经文和出处" aria-label="复制经文" disabled><svg><use href="#sheets"/></svg><span id="copy-label" aria-live="polite">复制</span></button>
-      <button class="icon-btn" id="close" autofocus aria-label="关闭经文"><svg><use href="#x"/></svg></button>
+      <button id="copy" class="passage-copy" title="复制经文和出处" aria-label="复制经文" disabled><svg><use href="#sheets"/></svg><span id="copy-label" aria-live="polite">复制</span></button>
+      <button class="icon-btn passage-close" id="close" autofocus aria-label="关闭经文"><svg><use href="#x"/></svg></button>
     </div>
-    <div id="verses" tabindex="0" aria-live="polite"></div>
-    <div id="passage-status" role="status"></div>
-    <button id="retry" class="outline" hidden>重新加载经文</button>
+    <div id="verses" class="verses" tabindex="0" aria-live="polite"></div>
+    <div id="passage-status" class="passage-status" role="status"></div>
+    <div id="read-in-book" class="read-in-book" role="group" aria-label="在纸质圣经中打开" hidden></div>
+    <button id="retry" class="outline passage-retry" hidden>重新加载经文</button>
   </dialog>
   <dialog id="warning" aria-labelledby="warn-title" aria-describedby="warn-message">
     <h2 id="warn-title"></h2>

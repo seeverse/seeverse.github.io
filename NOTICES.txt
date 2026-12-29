@@ -1,0 +1,11 @@
+SeeVerse · Markdown 阅读器
+
+经文：新标点和合本（简体），eBible.org，cmn-cu89s
+https://ebible.org/bible/details.php?id=cmn-cu89s
+该数据源标为 public domain。离线正文来自 VPL，合节和脚注依据同一版本 USFM。
+本程序不代表该平台或经文出版方。
+
+Markdown 渲染：markdown-it 15.0.3
+https://github.com/markdown-it/markdown-it/tree/15.0.3
+MIT 版权与许可全文见 assets/markdown-it.LICENSE。
+
