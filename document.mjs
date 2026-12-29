@@ -1,6 +1,6 @@
 import markdownit from './assets/markdown-it.min.mjs?v=d5432491790141da';
-import {findReferences, resolveArticle, verseRows, addChoices} from './references.mjs?v=f45eda075594738c';
-import {articleNames} from './article-context.mjs?v=f4c0296bb55e4251';
+import {findReferences, resolveArticle, verseRows, previewPassage, MAX_PREVIEW_VERSES, addChoices} from './references.mjs?v=2bd15e514d15a152';
+import {articleNames, maskVolumes} from './article-context.mjs?v=d92b4aa8b250488b';
 
 export const INPUT_LIMIT = 200_000;
 export const COPY_LIMIT = 500_000;
@@ -98,7 +98,8 @@ md.core.ruler.before('inline','scripture_context',state=>{
     const cuts=blocks && inlineEnds?.size ? [] : null;
     const raw=cuts?withoutQuotes(visible,inlineEnds,cuts):visible;
     const text=blocks && state.env.contextChoice!==false ? articleNames(raw) : raw;
-    const refs=findReferences(text,context,{splitChapters,inlineEnds:cuts?undefined:inlineEnds});
+    const view=blocks && state.env.contextChoice!==false ? maskVolumes(text) : text;
+    const refs=findReferences(view,context,{splitChapters,inlineEnds:cuts?undefined:inlineEnds});
     if(blocks)blocks.push({block,text,refs,cuts,heading:previous?.type==='heading_open'?Number(previous.tag[1]):0});
     else if(refs.length) state.env.scriptureBlocks.set(block.children,refs);
   }
@@ -160,16 +161,18 @@ export function richClipboardHtml(markdown) {
   return rich.render(markdown).trim();
 }
 
-function passageText(data, ref) {
-  const rows = Array.from(verseRows(data,ref));
+function passageText(data, ref, chapterPreview) {
+  const whole=ref.parts.every(({a,b})=>a.v==null && b.v==null);
+  const {rows,truncated}=chapterPreview ? previewPassage(data,ref,whole?chapterPreview:MAX_PREVIEW_VERSES)
+    : {rows:Array.from(verseRows(data,ref)),truncated:false};
   if (!rows.length || rows.some(r=>typeof r.text!=='string' || !r.text.trim())) return null;
-  const multi = rows.some(r => r.ch !== rows[0].ch);
+  const multi = rows.some(r => r.ch !== rows[0].ch) || ref.parts.some(({b})=>b.ch!==rows[0].ch);
   const text = rows.map(r => {
     const number = (multi ? r.ch + ':' : '') + r.number;
     const label = number.replace(/\d/g, d => SUPERSCRIPT[d]);
     return label + '\u202f' + (r.note ? '〔和合本脚注 · 有古卷加〕' : '') + r.text;
   }).join(' ');
-  return '〔' + text + '〕';
+  return '〔' + text + (truncated?'…':'') + '〕';
 }
 
 md.renderer.rules.verse_ref = (tokens, i) => {
@@ -198,7 +201,7 @@ function tableLine(line, start) {
   return {text, positions, cursor:0};
 }
 
-function mapReferences(source, tokens, data, inlineLimit) {
+function mapReferences(source, tokens, data, inlineLimit, chapterPreview) {
   const lines = source.replace(/\0/g,'\uFFFD').split('\n');
   const starts = [];
   let offset = 0;
@@ -258,7 +261,7 @@ function mapReferences(source, tokens, data, inlineLimit) {
         else if (source.startsWith('**',digit)) digit += 2;
         if (SUPERSCRIPT.includes(source[digit])) continue;
       }
-      if (!cache.has(ref.title)) cache.set(ref.title,passageText(data,ref));
+      if (!cache.has(ref.title)) cache.set(ref.title,passageText(data,ref,chapterPreview));
       const extra = cache.get(ref.title);
       if (!extra) error = 'missing';
       else if ((count += characters(extra,inlineLimit-count) + 2) > inlineLimit) error = 'length';
@@ -284,7 +287,10 @@ export function parseDocument(source, data = null, options = {}) {
     picks:options.picks instanceof Map ? options.picks : null,
     resolveContext:Object.hasOwn(options,'contextChoice') || options.blockChoices instanceof Map};
   const tokens = md.parse(source,env);
-  const records = mapReferences(source,tokens,data,inlineLimit);
+  // Legacy non-reader callers retain the full-export contract.
+  const preview=Object.hasOwn(options,'chapterPreview') ?
+    ([1,2,5,MAX_PREVIEW_VERSES].includes(+options.chapterPreview)?+options.chapterPreview:2) : null;
+  const records = mapReferences(source,tokens,data,inlineLimit,preview);
   const html = md.renderer.render(tokens,md.options,{});
   return {html, records, error:records.error,context:env.context};
 }

@@ -1,5 +1,5 @@
-import { parseDocument, copyMarkdown, richClipboardHtml, characters, fitsInput, INPUT_LIMIT_LABEL, COPY_LIMIT_LABEL } from './document.mjs?v=6ac35cf69e2bae0a';
-import { previewPassage, clipboardQuote } from './references.mjs?v=f45eda075594738c';
+import { parseDocument, copyMarkdown, richClipboardHtml, characters, fitsInput, INPUT_LIMIT_LABEL, COPY_LIMIT_LABEL } from './document.mjs?v=ffb844d80ba3b170';
+import { previewPassage, clipboardQuote } from './references.mjs?v=2bd15e514d15a152';
 import lengths from './assets/lengths.mjs?v=f2bc0e50cf86c233';
 
 const $ = id => document.getElementById(id);
@@ -7,8 +7,8 @@ import { createArticleDraft } from './draft.mjs?v=5e89f1caa0adb164';
 import { webImport } from './web-import.mjs?v=0bc4c8b89c36815a';
 import { articleAddress } from './article-body.mjs?v=7f06f8317b8e76ae';
 // Standalone window context; not part of the portable reader imports.
-import { retarget } from './references.mjs?v=f45eda075594738c';
-import { candidates, picker } from './web-picker.mjs?v=3cfff1f60eaa949e';
+import { retarget } from './references.mjs?v=2bd15e514d15a152';
+import { candidates, picker } from './web-picker.mjs?v=72b9f43a80628893';
 const staticSite = document.body.hasAttribute('data-static');
 const sevenMarks = document.body.hasAttribute('data-sevenmarks');
 const publicArticles = document.body.hasAttribute('data-public-articles');
@@ -47,9 +47,16 @@ ${sevenMarks ? '粘贴 7Marks 文章网址，确认后直接阅读。也可以�
 
 const attached = new WeakMap();
 const picks = new Map();
+const settings = $('sv-settings-dialog'), preview = $('sv-chapter-preview');
+const previewKey = 'seeverse:chapter-preview:1:standalone';
+let chapterPreview = preview.value;
+try {
+  const saved = localStorage.getItem(previewKey);
+  if ([...preview.options].some(item=>item.value===saved)) chapterPreview = saved;
+} catch {} // Storage can be unavailable in a private browsing context.
 let context;
 function parseReader() {
-  return parseDocument(source,inlineData,{splitChapters:true,contextChoice:undefined,picks});
+  return parseDocument(source,inlineData,{splitChapters:true,contextChoice:undefined,picks,chapterPreview});
 }
 function attach(button,ref,index) {
   attached.set(button,ref);
@@ -180,7 +187,7 @@ function notice(message) {
 
 const slot='seeverse:last:1:standalone';
 const clearBox=$('clear-dialog'),manual=$('manual-dialog');
-const available=()=>!document.hidden&&!warning.open&&!openPassages.length&&!picker.isOpen()&&!switching;
+const available=()=>!document.hidden&&!settings.open&&!warning.open&&!openPassages.length&&!picker.isOpen()&&!switching;
 // A portable export never falls back to an unconfigured local service.
 const importer=staticSite?{open:false,cancel(){},show(){
   notice('网页版请粘贴文章正文；直接读取网址可使用 Android 版。');
@@ -281,6 +288,39 @@ function withPosition(change) {
   paper.scrollTop = fraction * (paper.scrollHeight - paper.clientHeight);
   showTools(true);
 }
+// Changing a preview can add hundreds of lines above the reader. Keep the
+// first visible Markdown block in place, not the fraction of the document.
+function updatePreviews() {
+  const blocks = article.children, top = paper.getBoundingClientRect().top;
+  let lo = 0, hi = blocks.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (blocks[mid].getBoundingClientRect().bottom <= top) lo = mid + 1;
+    else hi = mid;
+  }
+  const before = blocks[lo]?.getBoundingClientRect();
+  render(); // Do not replace the source or clear the article's location picks.
+  const after = blocks[lo]?.getBoundingClientRect();
+  if (before && after) paper.scrollTop += after.top - Math.max(before.top,top - after.height + 1);
+  showTools(true);
+}
+$('sv-reader-settings').onclick = () => {
+  if (switching) return;
+  invalidatePaste();
+  cancelOpening();
+  showTools();
+  preview.value = chapterPreview;
+  settings.showModal();
+};
+$('sv-settings-cancel').onclick = () => settings.close();
+$('sv-settings-save').onclick = () => {
+  settings.close();
+  if (preview.value === chapterPreview) return;
+  chapterPreview = preview.value;
+  try { localStorage.setItem(previewKey,chapterPreview); }
+  catch { notice('浏览器不允许保存，本次阅读仍可使用此设置。'); }
+  if (inlineData) updatePreviews();
+};
 function focusMode(on) {
   withPosition(() => {
     document.body.classList.toggle('focus', on);
@@ -291,7 +331,7 @@ function focusMode(on) {
 }
 $('focus').onclick = () => focusMode(!document.body.classList.contains('focus'));
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !warning.open && !draft.open && !importer.open && !clearBox.open && !manual.open) {
+  if (e.key === 'Escape' && !settings.open && !warning.open && !draft.open && !importer.open && !clearBox.open && !manual.open) {
     if (picker.isOpen() || loadingAnchor || openPassages.length || embedded) {
       e.preventDefault();
       if (!window.SeeVerseBack()) send('back');
@@ -299,7 +339,8 @@ document.addEventListener('keydown', e => {
   }
 });
 window.SeeVerseBack = () => {
-  if (picker.isOpen()) picker.close();
+  if (settings.open) settings.close();
+  else if (picker.isOpen()) picker.close();
   else if (importer.open || clearBox.open || manual.open) invalidatePaste();
   else if (draft.open) draft.cancel();
   else if (warning.open) warning.close();
@@ -600,6 +641,7 @@ if(embedded)new MutationObserver(reportLayer).observe(warning,{attributes:true,a
 document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidatePaste();});
 window.addEventListener('pagehide', () => {
   invalidatePaste();
+  if (settings.open) settings.close();
   closePassages();
   if (warning.open) warning.close();
   source = '';

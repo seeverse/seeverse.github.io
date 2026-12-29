@@ -17,6 +17,15 @@ export function articleNames(text) {
   return normalized.replace(attachedIndex,(m,prefix)=>prefix+'\0'.repeat(m.length-prefix.length));
 }
 
+// Keep both ends of a range such as 王 21:19–22:2 out of the normal
+// inherited-book scanner. Only the interactive pass can resolve this token.
+const splitBook=/([王撒代])[ \t]{0,2}([1-9]\d{0,2}[ \t]{0,2}[:：﹕][ \t]{0,2}[1-9]\d{0,2}(?:[ \t]{0,2}[-－–—~～至到][ \t]{0,2}(?:[1-9]\d{0,2}[:：﹕])?[1-9]\d{0,2})?)/gu;
+export function maskVolumes(text){
+  if(!/[王撒代]/.test(text))return text;
+  return text.replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-65248))
+    .replace(splitBook,m=>'\0'.repeat(m.length));
+}
+
 export function createArticleResolver(core,lengths,scan) {
   const {ordinal}=core;
   const n='(?:第[ \\t]{0,3})?'+ordinal.pattern;
@@ -103,6 +112,54 @@ export function createArticleResolver(core,lengths,scan) {
   function contains(ref,v) {
     return ref?.parts.length<=24 && ref.parts.some(({a,b})=>a.ch===b.ch && a.v!=null && a.v<=v && b.v>=v);
   }
+  // A chapter without 章 needs a token boundary **and** a citation frame.
+  // Check only visible, unoccupied text after context inference, so that
+  // neither a compact chapter nor an undecided book can become a new home.
+  const compact=/(\p{Script=Han})[ \t]{0,2}([1-9]\d{0,2})(章)?/gu;
+  const studyLead=/(?:[参參][看见見阅閱照]?|对照|请看|請看|再看|查考|翻到|读经|经文|读|讀|另见|见|經文)[：: \t]*$/;
+  const boundary=/(?:^|[（(【「『，,；;、。！？：:\n]|--|——)[ \t*]{0,4}$/;
+  function shortChapters(text,refs,more,evidence) {
+    let k=0;
+    for(const m of text.matchAll(compact)){
+      const book=aliases.get(m[1]),ch=+m[2],start=m.index,end=start+m[0].length;
+      if(book==null || !lengths[book]?.[ch-1] || lengths[book].length===1)continue;
+      while(k<refs.length && refs[k].end<=start)k++;
+      if(refs[k]?.start<end)continue;
+      const left=text.slice(Math.max(0,start-32),start).split('\n').at(-1);
+      const right=text.slice(end,end+24).split('\n')[0];
+      const prompted=studyLead.test(left);
+      if((!prompted && !boundary.test(left)) || secular(left) || scheduled.test(left))continue;
+      const teaching=/^(?:也|又|则|則|都)?(?:提到|记载|記載|讲到|講到|谈到|談到|论到|指出|说到|教导)/.test(right.trimStart());
+      const isolated=/^[* \t]{0,4}(?:$|\n|[。；;，,、）)】」』！？])/.test(right);
+      if((!isolated && !teaching) || /^[ \t]*[,，、;；][ \t]*\d/.test(right))continue;
+      if(!prompted && /[约約得来來加出多路利民但该該书書传傳拿]/.test(m[1]) && !teaching)continue;
+      if(!prompted && !teaching && !evidence.has(book*1000+ch) &&
+         !(/^[ \t*]*$/.test(left) && /^[ \t*。]*$/.test(right)) &&
+         !/[(（【、；;]\s*$/.test(left) && !/^[ \t]*[、；;]/.test(right))continue;
+      const [r]=scan(core.books[book][0]+ch+'章');
+      if(r?.book===book && r.parts[0].a.ch===ch && r.parts[0].a.v===null)more.push({...r,start,end});
+    }
+  }
+  // Missing 上/下: validate the entire range in each volume independently.
+  // Offer an explicit choice, never infer the volume from a nearby citation.
+  function volumeChoices(text,refs,cache){
+    const more=[];
+    let k=0;
+    for(const m of text.matchAll(splitBook)){
+      const start=m.index,end=start+m[0].length;
+      const left=text.slice(Math.max(0,start-32),start),right=text.slice(end,end+24);
+      if((!boundary.test(left) && !studyLead.test(left)) || secular(left) || scheduled.test(left) ||
+         /^[ \t]*(?:[\d:：﹕–—－~～至到-]|[，,、]\s*\d|点|分|开会|开始|结束|左右|发车|比赛|上课|下班|出发)/.test(right))continue;
+      while(k<refs.length && refs[k].end<=start)k++;
+      if(refs[k]?.start<end)continue;
+      const ch=parseInt(m[2],10);
+      const options=['上','下'].map(s=>({book:aliases.get(m[1]+s),ch}))
+        .filter(a=>resolve(m[2],0,a,cache));
+      if(options.length)more.push({start,end,unresolved:true,implied:true,
+        chapterHint:ch,volumes:options,coordinate:m[2]});
+    }
+    return more;
+  }
   // Late, corroborated completions cannot seed the next paragraph's subject.
   // In particular, do not make a loose chapter abbreviation a new global book.
   function completeCitations(blocks,cache) {
@@ -166,8 +223,10 @@ export function createArticleResolver(core,lengths,scan) {
           if(r?.book===book && r.parts[0].b.ch===+(m[3]||m[2]) && r.parts[0].a.v===null)more.push({...r,start,end});
         }
       }
+      if(/[0-9０-９]/.test(text))shortChapters(core.digits(text),refs,more,evidence);
       if(more.length){
-        for(const r of more)refs.push(r);
+        const occupied=new Set();
+        for(const r of more)if(!occupied.has(r.start)){occupied.add(r.start);refs.push(r);}
         refs.sort((a,b)=>a.start-b.start);
       }
     }
@@ -606,6 +665,12 @@ export function createArticleResolver(core,lengths,scan) {
       if(extra.length)b.refs=[...b.refs,...extra].sort((x,y)=>x.start-y.start);
     }
     if(enabled)completeCitations(blocks,cache);
+    if(enabled && picks)for(const b of blocks)if(/[王撒代]/.test(b.text)){
+      const choices=volumeChoices(core.digits(b.text),b.refs,cache);
+      if(!choices.length)continue;
+      unresolved+=choices.length;
+      b.questions=[...(b.questions||[]),...choices].sort((a,b)=>a.start-b.start);
+    }
     if(picks)for(const b of blocks)if(b.questions){
       let j=0;
       const safe=b.questions.filter(q=>{

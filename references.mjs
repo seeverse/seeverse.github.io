@@ -1,7 +1,7 @@
 import lengths from './assets/lengths.mjs?v=f2bc0e50cf86c233';
 
 import core from './reference-core.mjs?v=983c57d864efaacb';
-import { createArticleResolver } from './article-context.mjs?v=f4c0296bb55e4251';
+import { createArticleResolver } from './article-context.mjs?v=d92b4aa8b250488b';
 
 export const names = core.books.map(row => row[0]);
 export const shortNames = core.books.map(row => row[1]);
@@ -20,8 +20,9 @@ export function retarget(site,place) {
   if(!site || !Number.isInteger(book) || !Number.isInteger(ch) || !lengths[book]?.[ch-1] ||
     (site.fixed && site.ch!==ch))return;
   choices??=core.createScanner(lengths,{profile:'study'});
-  const [r]=choices(site.raw,{home:book,chapter:ch});
-  if(!r || r.book!==book || r.start!==0 || r.end!==site.raw.length || r.parts[0].a.ch!==ch)return;
+  const token=site.coordinate??site.raw;
+  const [r]=choices(token,{home:book,chapter:ch});
+  if(!r || r.book!==book || r.start!==0 || r.end!==token.length || r.parts[0].a.ch!==ch)return;
   return {...r,site,implied:true};
 }
 export function addChoices(blocks,picks) {
@@ -33,6 +34,7 @@ export function addChoices(blocks,picks) {
     const fixed=/[:：﹕章篇]/.test(raw);
     if(!r.implied && !/^[0-9０-９]/.test(raw) || !fixed && !/[节節]$/.test(raw))continue;
     const site={id:id++,raw,fixed,book:r.book??r.bookHint,ch:r.parts?.[0].a.ch??r.chapterHint};
+    if(r.volumes){site.volumes=r.volumes;site.coordinate=r.coordinate;}
     const replacement=picks.has(site.id) && retarget(site,picks.get(site.id));
     refs[i]=replacement?{...replacement,start:r.start,end:r.end}:{...r,site};
   }
@@ -63,12 +65,18 @@ export function* verseRows(bible, {book,parts}) {
 
 // Stop at the first omitted row; never expand the rest of a long range.
 // A printed bridge is indivisible and consumes every number it covers.
-export function previewPassage(bible, ref) {
+export const MAX_PREVIEW_VERSES = 10;
+export function previewPassage(bible, ref, limit=MAX_PREVIEW_VERSES) {
+  if(!Number.isInteger(limit)||limit<1||limit>MAX_PREVIEW_VERSES)limit=MAX_PREVIEW_VERSES;
   const rows = [];
   let count = 0;
   for (const row of verseRows(bible, ref)) {
     const span = row.to - row.from + 1;
-    if (count + span > 10) return {rows, count, truncated:true};
+    if (count + span > limit) {
+      // Never split the words of a merged first verse in a one-verse preview.
+      if (!rows.length && span<=MAX_PREVIEW_VERSES) { rows.push(row); count+=span; continue; }
+      return {rows, count, truncated:true};
+    }
     rows.push(row);
     count += span;
   }
