@@ -4,12 +4,13 @@ import lengths from './assets/lengths.mjs?v=f2bc0e50cf86c233';
 
 const $ = id => document.getElementById(id);
 import { createArticleDraft } from './draft.mjs?v=5e89f1caa0adb164';
-import { webImport } from './web-import.mjs?v=1403ecf484a1dbd0';
+import { webImport } from './web-import.mjs?v=21dbc84188fc189a';
 import { articleAddress } from './article-body.mjs?v=7f06f8317b8e76ae';
 // Standalone window context; not part of the portable reader imports.
 import { verseRows, retarget } from './references.mjs?v=f45eda075594738c';
 import { candidates, picker } from './web-picker.mjs?v=3cfff1f60eaa949e';
 const staticSite = document.body.hasAttribute('data-static');
+const sevenMarks = document.body.hasAttribute('data-sevenmarks');
 const pending = $('pending-site');
 const paper = $('paper');
 const article = $('article');
@@ -48,7 +49,7 @@ function renderLinks({book, parts}, bar) {
 }
 const sample = `# 安歇的水边
 
-${staticSite ? '复制一篇文章，点「粘贴」直接阅读。想直接读取网址，可下载上方的 Android 版。' : '点「读网页」，输入文章网址，确认后提取正文。也可以复制一段文字，点「粘贴」直接阅读。'}
+${sevenMarks ? '粘贴 7Marks 文章网址，确认后直接阅读。也可以点「读网页」试读示例，或粘贴其他文章的正文。' : staticSite ? '复制一篇文章，点「粘贴」直接阅读。想直接读取网址，可下载上方的 Android 版。' : '点「读网页」，输入文章网址，确认后提取正文。也可以复制一段文字，点「粘贴」直接阅读。'}
 
 试试下方的绿色出处：点开浮窗读前后文，或选「行内」把经文展开在文章里。
 
@@ -200,13 +201,12 @@ function notice(message) {
 const slot='seeverse:last:1:standalone';
 const clearBox=$('clear-dialog'),manual=$('manual-dialog');
 const available=()=>!document.hidden&&!warning.open&&!openPassages.length&&!picker.isOpen()&&!switching;
-// Public Pages deployments have no /api/article endpoint. Never POST the
-// clipboard to a non-existent service. Loopback/same-origin builds retain it.
+// Public deployments either have a 7Marks ID service or no importer.
 const importer=staticSite?{open:false,cancel(){},show(){
   notice('网页版请粘贴文章正文；直接读取网址可使用 Android 版。');
 }}:webImport({
   available,read:setDocument,invalidate:invalidatePaste,
-  fits:fitsInput,limit:INPUT_LIMIT_LABEL
+  fits:fitsInput,limit:INPUT_LIMIT_LABEL,sevenMarks
 });
 const draft = createArticleDraft({
   key:slot,container:document.body,readOnly:true,
@@ -227,7 +227,14 @@ function offer(text,automatic=false) {
   // A URL is only a suggestion. Even a deliberately pasted link never
   // starts network activity without pressing the URL dialog's Read button.
   const url=articleAddress(text);
-  if(url){importer.show(url);return;}
+  // Never pass the normalised URL to the public client: it would silently
+  // promote HTTP or collapse invalid path segments before validation.
+  if(sevenMarks){
+    const raw=typeof text==='string'?text.trim():'';
+    if(url||/^(?:[a-z][a-z\d+.-]*:\/\/|(?:www\.)?7marks\.life\/)\S+$/i.test(raw)){
+      importer.show(raw);return;
+    }
+  }else if(url){importer.show(url);return;}
   draft.offer(text,automatic);
 }
 async function paste(automatic=false) {
