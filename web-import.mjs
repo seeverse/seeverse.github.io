@@ -2,7 +2,7 @@
 // development builds retain their explicit URL endpoint. Neither follows
 // redirects or attaches remote HTML to the live document.
 import {articleAddress,extractArticle} from './article-body.mjs?v=7f06f8317b8e76ae';
-import {canonical7Marks,fetch7Marks} from './web-7marks.mjs?v=1c134a8e0fbc8126';
+import {canonical7Marks,fetch7Marks} from './web-7marks.mjs?v=60bd363f34fe1999';
 export function webImport({available,read,invalidate,fits,limit,sevenMarks=false}) {
   const $=id=>document.getElementById(id);
   const box=$('url-dialog'),field=$('article-url'),submit=$('import-url'),status=$('url-status');

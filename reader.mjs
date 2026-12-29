@@ -4,7 +4,7 @@ import lengths from './assets/lengths.mjs?v=f2bc0e50cf86c233';
 
 const $ = id => document.getElementById(id);
 import { createArticleDraft } from './draft.mjs?v=5e89f1caa0adb164';
-import { webImport } from './web-import.mjs?v=21dbc84188fc189a';
+import { webImport } from './web-import.mjs?v=3d9d5fa5eb2e0fa4';
 import { articleAddress } from './article-body.mjs?v=7f06f8317b8e76ae';
 // Standalone window context; not part of the portable reader imports.
 import { verseRows, retarget } from './references.mjs?v=f45eda075594738c';
